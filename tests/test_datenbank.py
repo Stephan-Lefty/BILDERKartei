@@ -531,10 +531,10 @@ class ZeitUndKameraTest(unittest.TestCase):
     def test_jahr_und_monat_sind_getrennt(self):
         """Keine Kombination »oktober 2026« – die Liste würde unbrauchbar."""
         tags = datenbank.zeit_tags("2026-10-17 11:41:14")
-        self.assertEqual(tags, [("2026", "2026"), ("oktober", "october")])
+        self.assertEqual(tags, [("2026", "2026"), ("Oktober", "October")])
 
     def test_monat_zweisprachig(self):
-        self.assertEqual(datenbank.zeit_tags("2026-03-01 00:00:00")[1], ("märz", "march"))
+        self.assertEqual(datenbank.zeit_tags("2026-03-01 00:00:00")[1], ("März", "March"))
 
     def test_unbrauchbares_datum_ergibt_nichts(self):
         for murks in ("", "kein Datum", "0000-00-00 00:00:00", "2026-13-01 00:00:00"):
@@ -609,14 +609,14 @@ class ZeitUndKameraTest(unittest.TestCase):
         bild = self._bild(1, "2026-10-17 11:41:14", "ILCE-6600")
         namen = [de for de, _ in self.kartei.tags_von(bild)]
         self.assertIn("2026", namen)
-        self.assertIn("oktober", namen)
-        self.assertIn("sony 6600", namen)
+        self.assertIn("Oktober", namen)
+        self.assertIn("Sony 6600", namen)
 
     def test_verschlagworten_wirft_die_zeit_tags_nicht_weg(self):
         bild = self._bild(1, "2026-10-17 11:41:14", "ILCE-6600")
         self.kartei.verschlagwortung_schreiben(bild, ("natur", "nature"), [("baum", "tree")])
         namen = [de for de, _ in self.kartei.tags_von(bild)]
-        for erwartet in ("2026", "oktober", "sony 6600", "baum"):
+        for erwartet in ("2026", "Oktober", "Sony 6600", "baum"):
             self.assertIn(erwartet, namen)
 
     def test_zwei_tags_werden_und_verknuepft(self):
@@ -649,4 +649,117 @@ class ZeitUndKameraTest(unittest.TestCase):
         )
         namen = [de for de, _ in self.kartei.tags_von(ohne)]
         self.assertIn("2026", namen)
-        self.assertIn("sony 6600", namen)
+        self.assertIn("Sony 6600", namen)
+
+
+class TagsVonHandTest(unittest.TestCase):
+    """Schlagwörter am Bild hinzufügen und wegnehmen.
+
+    Stephans Vorgabe vom 29.11.2026: »man muss natürlich Tags im Bild
+    löschen und hinzufügen können«.
+    """
+
+    def setUp(self):
+        self.ordner = tempfile.TemporaryDirectory()
+        self.kartei = datenbank.Kartei.oeffnen(Path(self.ordner.name) / "k.sqlite")
+        self.bild, _ = self.kartei.fundort_merken(
+            Befund(Path("/a/1.jpg"), 1, "h1", "JPEG", "JPG", True, False,
+                   aufnahme_zeit="2026-10-17 11:41:14", kamera="ILCE-6600")
+        )
+
+    def tearDown(self):
+        self.kartei.schliessen()
+        self.ordner.cleanup()
+
+    def _namen(self):
+        return [de for de, _ in self.kartei.tags_von(self.bild)]
+
+    def test_hinzufuegen_und_wegnehmen(self):
+        self.assertTrue(self.kartei.tag_hinzufuegen(self.bild, "Buchenrinde"))
+        self.assertIn("Buchenrinde", self._namen())
+        self.assertTrue(self.kartei.tag_entfernen(self.bild, "Buchenrinde"))
+        self.assertNotIn("Buchenrinde", self._namen())
+
+    def test_schreibweise_bleibt_erhalten(self):
+        """Der Grund für die Spalte `anzeige`."""
+        self.kartei.tag_hinzufuegen(self.bild, "Zugspitze")
+        self.assertIn("Zugspitze", self._namen())
+
+    def test_gross_und_klein_sind_dasselbe_schlagwort(self):
+        """Sonst stünden »Berge« und »berge« nebeneinander."""
+        self.kartei.tag_hinzufuegen(self.bild, "Berge")
+        self.assertFalse(self.kartei.tag_hinzufuegen(self.bild, "berge"))
+        self.assertEqual(sum(1 for n in self._namen() if n.casefold() == "berge"), 1)
+
+    def test_zweimal_hinzufuegen_meldet_das_zweite_als_nichts_neues(self):
+        self.assertTrue(self.kartei.tag_hinzufuegen(self.bild, "nebel"))
+        self.assertFalse(self.kartei.tag_hinzufuegen(self.bild, "nebel"))
+
+    def test_leeres_schlagwort_wird_nicht_angelegt(self):
+        vorher = len(self._namen())
+        self.assertFalse(self.kartei.tag_hinzufuegen(self.bild, "   "))
+        self.assertEqual(len(self._namen()), vorher)
+
+    def test_wegnehmen_betrifft_nur_dieses_bild(self):
+        """Die harmlose der beiden möglichen Bedeutungen."""
+        zweites, _ = self.kartei.fundort_merken(
+            Befund(Path("/a/2.jpg"), 2, "h2", "JPEG", "JPG", True, False,
+                   aufnahme_zeit="2026-10-17 11:41:14", kamera="ILCE-6600")
+        )
+        self.kartei.tag_entfernen(self.bild, "Sony 6600")
+        self.assertNotIn("Sony 6600", self._namen())
+        self.assertIn("Sony 6600", [de for de, _ in self.kartei.tags_von(zweites)])
+
+    def test_weggenommenes_kommt_beim_einlesen_nicht_zurueck(self):
+        """Sonst wäre die Handarbeit beim nächsten Durchlauf weg.
+
+        Zeit- und Kamera-Tags entstehen bei jedem Einlesen neu aus den
+        EXIF-Feldern. Ohne Gedächtnis nimmt das Programm die Korrektur
+        stillschweigend zurück.
+        """
+        self.kartei.tag_entfernen(self.bild, "oktober")
+        self.kartei.fundort_merken(
+            Befund(Path("/a/1.jpg"), 1, "h1", "JPEG", "JPG", True, False,
+                   aufnahme_zeit="2026-10-17 11:41:14", kamera="ILCE-6600")
+        )
+        self.assertNotIn("Oktober", self._namen())
+        self.assertIn("Oktober", self.kartei.entfernte_tags(self.bild))
+
+    def test_weggenommenes_kommt_auch_durch_claude_nicht_zurueck(self):
+        self.kartei.tag_entfernen(self.bild, "oktober")
+        self.kartei.verschlagwortung_schreiben(
+            self.bild, ("natur", "nature"), [("Oktober", "October"), ("baum", "tree")]
+        )
+        self.assertNotIn("Oktober", self._namen())
+        self.assertIn("baum", self._namen())
+
+    def test_erneutes_hinzufuegen_hebt_die_sperre_auf(self):
+        self.kartei.tag_entfernen(self.bild, "oktober")
+        self.assertTrue(self.kartei.tag_hinzufuegen(self.bild, "oktober"))
+        self.assertEqual(self.kartei.entfernte_tags(self.bild), [])
+        self.kartei.fundort_merken(
+            Befund(Path("/a/1.jpg"), 1, "h1", "JPEG", "JPG", True, False,
+                   aufnahme_zeit="2026-10-17 11:41:14", kamera="ILCE-6600")
+        )
+        self.assertIn("Oktober", self._namen())
+
+    def test_unbekanntes_wegnehmen_meldet_falsch(self):
+        self.assertFalse(self.kartei.tag_entfernen(self.bild, "gibtesnicht"))
+
+    def test_alte_kartei_bekommt_die_spalte_nach(self):
+        """Fassung 1 kannte `anzeige` noch nicht."""
+        ort = Path(self.ordner.name) / "alt.sqlite"
+        roh = sqlite3.connect(ort)
+        roh.executescript(
+            "CREATE TABLE tag (id INTEGER PRIMARY KEY, de TEXT NOT NULL, "
+            "en TEXT NOT NULL, haupt_id INTEGER, UNIQUE (de));"
+            "INSERT INTO tag (de, en) VALUES ('baum', 'tree');"
+            "PRAGMA user_version = 1;"
+        )
+        roh.commit()
+        roh.close()
+        with datenbank.Kartei.oeffnen(ort) as kartei:
+            zeile = kartei.verbindung.execute(
+                "SELECT anzeige FROM tag WHERE de = 'baum'"
+            ).fetchone()
+            self.assertEqual(zeile["anzeige"], "baum")

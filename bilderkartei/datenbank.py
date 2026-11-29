@@ -40,7 +40,7 @@ from .erkennung import Befund
 #: Wird erhöht, wenn sich das Schema so ändert, dass eine ältere Kartei
 #: nicht mehr passt. Wer das tut, schuldet drei Dinge: den Fehler fangen,
 #: einen gangbaren Ausweg nennen und ihn auch wirklich gangbar machen.
-SCHEMA_FASSUNG = 1
+SCHEMA_FASSUNG = 2
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -77,10 +77,21 @@ CREATE TABLE IF NOT EXISTS fundort (
 
 -- Schlagwörter, immer zweisprachig. haupt_id zeigt auf die Form, unter
 -- der zusammengelegt wurde; NULL heißt »ist selbst die Hauptform«.
+-- »de« und »en« sind die Vergleichsformen: kleingeschrieben, damit
+-- »Berge« und »berge« nicht als zwei Schlagwörter nebeneinanderstehen.
+-- »anzeige« ist die Schreibweise, die der Mensch sieht.
+--
+-- Beides zu trennen wurde nötig, als die Kameranamen kamen: In der
+-- Tabelle landete »sony 6600« und »app flarecam«, und ein Eigenname in
+-- Kleinschreibung sieht nach Versehen aus. Sobald jemand Schlagwörter
+-- selbst eintippt, darf die Schreibweise ohnehin nicht mehr
+-- weggeworfen werden - sie ist dann seine Eingabe, nicht unsere
+-- Normalisierung.
 CREATE TABLE IF NOT EXISTS tag (
     id       INTEGER PRIMARY KEY,
     de       TEXT NOT NULL,
     en       TEXT NOT NULL,
+    anzeige  TEXT NOT NULL DEFAULT '',
     haupt_id INTEGER REFERENCES tag(id) ON DELETE SET NULL,
     UNIQUE (de)
 );
@@ -91,11 +102,26 @@ CREATE TABLE IF NOT EXISTS bild_tag (
     PRIMARY KEY (bild_id, tag_id)
 );
 
+-- Was ein Mensch an einem Bild von Hand weggenommen hat.
+--
+-- Ohne dieses Gedächtnis wäre die Handarbeit beim nächsten Durchlauf
+-- weg: Zeit- und Kamera-Tags entstehen bei jedem Einlesen neu aus den
+-- EXIF-Feldern, und eine erneute Verschlagwortung setzt die Tags des
+-- Modells erneut. Ein Programm, das eine Korrektur stillschweigend
+-- zurücknimmt, ist schlimmer als eines, das sie nicht anbietet.
+CREATE TABLE IF NOT EXISTS bild_tag_entfernt (
+    bild_id INTEGER NOT NULL REFERENCES bild(id) ON DELETE CASCADE,
+    tag_id  INTEGER NOT NULL REFERENCES tag(id)  ON DELETE CASCADE,
+    wann    TEXT NOT NULL,
+    PRIMARY KEY (bild_id, tag_id)
+);
+
 -- Kategorien sind wie Tags gebaut, aber es gibt genau eine je Bild.
 CREATE TABLE IF NOT EXISTS kategorie (
     id       INTEGER PRIMARY KEY,
     de       TEXT NOT NULL,
     en       TEXT NOT NULL,
+    anzeige  TEXT NOT NULL DEFAULT '',
     haupt_id INTEGER REFERENCES kategorie(id) ON DELETE SET NULL,
     UNIQUE (de)
 );
@@ -173,13 +199,19 @@ class KarteiZuNeu(RuntimeError):
 #: Schlagwörter tragen, unabhängig davon, welche Spracheinstellung dort
 #: gilt. Ein Archiv, das auf einem englischen System »november« und auf
 #: einem deutschen »November« schreibt, wäre nicht durchsuchbar.
+#: Monatsnamen in beiden Sprachen, groß geschrieben.
+#:
+#: Groß, weil es im Deutschen Substantive sind. Verglichen wird in der
+#: Kartei ohnehin kleingeschrieben – die Schreibweise hier ist die, die
+#: in der Oberfläche steht, und »juni« sieht dort nach Nachlässigkeit
+#: aus.
 MONATE = {
-    1: ("januar", "january"), 2: ("februar", "february"),
-    3: ("märz", "march"), 4: ("april", "april"),
-    5: ("mai", "may"), 6: ("juni", "june"),
-    7: ("juli", "july"), 8: ("august", "august"),
-    9: ("september", "september"), 10: ("oktober", "october"),
-    11: ("november", "november"), 12: ("dezember", "december"),
+    1: ("Januar", "January"), 2: ("Februar", "February"),
+    3: ("März", "March"), 4: ("April", "April"),
+    5: ("Mai", "May"), 6: ("Juni", "June"),
+    7: ("Juli", "July"), 8: ("August", "August"),
+    9: ("September", "September"), 10: ("Oktober", "October"),
+    11: ("November", "November"), 12: ("Dezember", "December"),
 }
 
 
@@ -292,7 +324,39 @@ class Kartei:
                 "Bitte BILDERKartei aktualisieren."
             )
         self.verbindung.executescript(SCHEMA)
+        if vorhanden < 2:
+            self._auf_fassung_2()
         self.verbindung.execute(f"PRAGMA user_version = {SCHEMA_FASSUNG}")
+
+    def _auf_fassung_2(self) -> None:
+        """Die Spalte `anzeige` nachrüsten.
+
+        `executescript(SCHEMA)` legt mit `IF NOT EXISTS` nur fehlende
+        Tabellen an; eine neue Spalte in einer vorhandenen Tabelle
+        erreicht es nicht. Eine Kartei aus Fassung 1 bekäme sie also
+        nie – und der erste Zugriff auf `anzeige` scheiterte mit
+        »no such column«, nachdem das Programm schon offen war.
+
+        Für Begriffe von vorher wird die Vergleichsform übernommen.
+        Mehr ist nicht zu holen: Die ursprüngliche Schreibweise wurde
+        beim Anlegen verworfen. Die Kameranamen holt
+        `werkzeuge/kameras_nachziehen.py` zurück, weil sie in
+        `kameranamen.KLARNAMEN` nachlesbar sind.
+        """
+        for tabelle in ("tag", "kategorie"):
+            spalten = {
+                r[1]
+                for r in self.verbindung.execute(f"PRAGMA table_info({tabelle})")
+            }
+            if "anzeige" not in spalten:
+                self.verbindung.execute(
+                    f"ALTER TABLE {tabelle} ADD COLUMN "  # noqa: S608
+                    "anzeige TEXT NOT NULL DEFAULT ''"
+                )
+            self.verbindung.execute(
+                f"UPDATE {tabelle} SET anzeige = de WHERE anzeige = ''"  # noqa: S608
+            )
+        self.verbindung.commit()
 
     def schliessen(self) -> None:
         """Alles zumachen. Mehrfach aufrufbar."""
@@ -508,13 +572,24 @@ class Kartei:
         if not schluessel:
             raise ValueError("Ein Schlagwort ohne deutsche Form gibt es nicht")
         zeile = self.verbindung.execute(
-            f"SELECT id FROM {tabelle} WHERE de = ?", (schluessel,)  # noqa: S608
+            f"SELECT id, anzeige FROM {tabelle} WHERE de = ?",  # noqa: S608
+            (schluessel,),
         ).fetchone()
         if zeile:
+            # Die erste nicht-triviale Schreibweise gewinnt: Stand dort
+            # bisher nur die kleingeschriebene Vergleichsform, darf
+            # »Sony 6600« sie ersetzen. Umgekehrt nicht - sonst macht
+            # ein späterer Aufruf mit kleingeschriebenem Begriff die
+            # gute Schreibweise wieder kaputt.
+            if zeile["anzeige"] in ("", schluessel) and de.strip() != schluessel:
+                self.verbindung.execute(
+                    f"UPDATE {tabelle} SET anzeige = ? WHERE id = ?",  # noqa: S608
+                    (de.strip(), int(zeile["id"])),
+                )
             return int(zeile["id"])
         zeiger = self.verbindung.execute(
-            f"INSERT INTO {tabelle} (de, en) VALUES (?, ?)",  # noqa: S608
-            (schluessel, en.strip().casefold()),
+            f"INSERT INTO {tabelle} (de, en, anzeige) VALUES (?, ?, ?)",  # noqa: S608
+            (schluessel, en.strip().casefold(), de.strip()),
         )
         return int(zeiger.lastrowid)
 
@@ -617,10 +692,95 @@ class Kartei:
             if not de.strip():
                 continue
             tag_id = self._hauptform("tag", self._begriff_id("tag", de, en))
+            # Was von Hand weggenommen wurde, kommt nicht zurück - auch
+            # nicht, wenn das Modell es erneut vorschlägt oder die
+            # EXIF-Felder es erneut hergeben.
+            gesperrt = self.verbindung.execute(
+                "SELECT 1 FROM bild_tag_entfernt WHERE bild_id = ? AND tag_id = ?",
+                (bild_id, tag_id),
+            ).fetchone()
+            if gesperrt:
+                continue
             self.verbindung.execute(
                 "INSERT OR IGNORE INTO bild_tag (bild_id, tag_id) VALUES (?, ?)",
                 (bild_id, tag_id),
             )
+
+    def tag_hinzufuegen(self, bild_id: int, de: str, en: str = "") -> bool:
+        """Ein Schlagwort von Hand an ein Bild hängen.
+
+        `True`, wenn es neu dazukam; `False`, wenn das Bild es schon
+        trug. Gibt es den Begriff in der Kartei noch nicht, entsteht er
+        – mit der Schreibweise, die eingetippt wurde.
+
+        Ohne englische Form wird die deutsche übernommen. Das ist
+        ehrlicher als eine geratene Übersetzung: Ein falsches englisches
+        Schlagwort fällt niemandem auf, der deutsch sucht, und
+        verfälscht die Kartei still.
+
+        **Eine Hinzufügung hebt ein früheres Entfernen auf.** Sonst
+        stünde das Schlagwort da und wäre beim nächsten Durchlauf
+        wieder weg, weil die Sperre noch gilt.
+        """
+        if not de.strip():
+            return False
+        with self.verbindung:
+            tag_id = self._hauptform("tag", self._begriff_id("tag", de, en or de))
+            self.verbindung.execute(
+                "DELETE FROM bild_tag_entfernt WHERE bild_id = ? AND tag_id = ?",
+                (bild_id, tag_id),
+            )
+            zeiger = self.verbindung.execute(
+                "INSERT OR IGNORE INTO bild_tag (bild_id, tag_id) VALUES (?, ?)",
+                (bild_id, tag_id),
+            )
+            return bool(zeiger.rowcount)
+
+    def tag_entfernen(self, bild_id: int, de: str) -> bool:
+        """Ein Schlagwort von diesem Bild wegnehmen.
+
+        **Nur von diesem Bild.** Der Begriff selbst bleibt in der
+        Kartei und an allen anderen Bildern – das ist die harmlose der
+        beiden möglichen Bedeutungen und die, die sich zurücknehmen
+        lässt. Wer ein Schlagwort überall loswerden will, legt es über
+        `zusammenlegen()` auf ein anderes.
+
+        Vermerkt wird die Wegnahme in `bild_tag_entfernt`, damit kein
+        späterer Durchlauf sie zurücknimmt.
+        """
+        schluessel = de.strip().casefold()
+        if not schluessel:
+            return False
+        zeile = self.verbindung.execute(
+            "SELECT t.id FROM bild_tag bt JOIN tag t ON t.id = bt.tag_id "
+            "WHERE bt.bild_id = ? AND (t.de = ? OR LOWER(t.anzeige) = ?)",
+            (bild_id, schluessel, schluessel),
+        ).fetchone()
+        if zeile is None:
+            return False
+        tag_id = int(zeile["id"])
+        with self.verbindung:
+            self.verbindung.execute(
+                "DELETE FROM bild_tag WHERE bild_id = ? AND tag_id = ?",
+                (bild_id, tag_id),
+            )
+            self.verbindung.execute(
+                "INSERT OR REPLACE INTO bild_tag_entfernt "
+                "(bild_id, tag_id, wann) VALUES (?, ?, ?)",
+                (bild_id, tag_id, _jetzt()),
+            )
+        return True
+
+    def entfernte_tags(self, bild_id: int) -> list[str]:
+        """Welche Schlagwörter an diesem Bild von Hand weggenommen wurden."""
+        return [
+            r[0]
+            for r in self.verbindung.execute(
+                "SELECT COALESCE(NULLIF(t.anzeige, ''), t.de) FROM bild_tag_entfernt e "
+                "JOIN tag t ON t.id = e.tag_id WHERE e.bild_id = ? ORDER BY t.de",
+                (bild_id,),
+            )
+        ]
 
     def verschlagwortung_schreiben(
         self,
@@ -827,8 +987,8 @@ class Kartei:
         return [
             (z["de"], z["en"])
             for z in self.verbindung.execute(
-                "SELECT t.de, t.en FROM bild_tag bt "
-                "JOIN tag t ON t.id = bt.tag_id "
+                "SELECT COALESCE(NULLIF(t.anzeige, ''), t.de) AS de, t.en "
+                "FROM bild_tag bt JOIN tag t ON t.id = bt.tag_id "
                 "WHERE bt.bild_id = ? ORDER BY t.de",
                 (bild_id,),
             )
@@ -838,7 +998,8 @@ class Kartei:
         """Die meistvergebenen Schlagwörter – für die Seitenleiste."""
         return list(
             self.verbindung.execute(
-                "SELECT t.de, t.en, COUNT(*) AS anzahl FROM bild_tag bt "
+                "SELECT COALESCE(NULLIF(t.anzeige, ''), t.de) AS de, t.en, "
+                "COUNT(*) AS anzahl FROM bild_tag bt "
                 "JOIN tag t ON t.id = bt.tag_id "
                 "GROUP BY t.id ORDER BY anzahl DESC, t.de LIMIT ?",
                 (grenze,),
