@@ -73,6 +73,24 @@ class VorschauTest(unittest.TestCase):
         v = vorschau.erzeugen(datei, ist_roh=False, kante=9999)
         self.assertLessEqual(max(v.breite, v.hoehe), vorschau.HOECHSTE_KANTE)
 
+    def test_fuer_die_anzeige_gilt_die_api_grenze_nicht(self):
+        """HOECHSTE_KANTE sagt, was die Bilderkennung annimmt.
+
+        Auf dem Bildschirm hat diese Grenze nichts zu suchen. Die
+        Großansicht forderte 2400 Punkte an und bekam 1568 – gefunden
+        beim Ausprobieren an einem echten Bild, nicht im Test.
+        """
+        gross = vorschau.HOECHSTE_KANTE + 800
+        datei = bild_schreiben(self.arbeit / "riesig.jpg", "JPEG", (gross, gross))
+
+        fuer_api = vorschau.erzeugen(datei, ist_roh=False, kante=gross)
+        self.assertLessEqual(max(fuer_api.breite, fuer_api.hoehe), vorschau.HOECHSTE_KANTE)
+
+        fuer_auge = vorschau.erzeugen(
+            datei, ist_roh=False, kante=gross, fuer_anzeige=True
+        )
+        self.assertEqual(max(fuer_auge.breite, fuer_auge.hoehe), gross)
+
     def test_hochformat_bleibt_hochformat(self):
         """Die EXIF-Drehung muss angewandt werden, nicht ignoriert."""
         datei = self.arbeit / "gedreht.jpg"

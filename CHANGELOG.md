@@ -15,6 +15,12 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
   Programm: Seine Kennung steht in der Kartei, und beim nächsten Start
   wird nachgesehen statt neu eingereicht. Eingereichte Bilder gelten
   nicht mehr als offen, damit sie nicht ein zweites Mal bezahlt werden.
+- **Großansicht** in einem eigenen Fenster – die begründete Ausnahme
+  von »ein Fenster«: Ein Detailblick ist kein Arbeitsschritt, sondern
+  ein Danebenhalten, und soll neben dem Hauptfenster stehen bleiben
+  können. Doppelklick, Pfeiltasten zum Blättern, F11 für Vollbild. Bei
+  Rohdateien kommt die eingebettete Vorschau der Kamera zum Einsatz
+  (bei Sony rund 1616 × 1080 Punkte statt der 128 in der Liste).
 - **Ordnerliste mit Bildzahl** in der linken Spalte. Anklicken zeigt
   nur die Bilder dieses Ordners; der Statustipp nennt zusätzlich, wie
   viele davon verschlagwortet und wie viele nicht auffindbar sind.
@@ -40,6 +46,12 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Behoben
 
+- **`HOECHSTE_KANTE` galt auch für den Bildschirm.** Die Grenze sagt,
+  was die Bilderkennung annimmt; auf die Anzeige hat sie keinen Bezug.
+  Die Großansicht forderte 2400 Punkte an und bekam 1568 – eine
+  Konstante mit einem Zweck, angewandt an einer Stelle mit einem
+  anderen. Aufgefallen beim Ausprobieren an einem echten Bild, nicht im
+  Test.
 - Pillow warnte bei jedem zweiten Sony-JPEG »malformed MPO file«. Die
   Datei wird danach klaglos gelesen; die Warnung ist unterdrückt. Eine
   Warnung, die nichts bedeutet und ständig erscheint, bringt niemanden

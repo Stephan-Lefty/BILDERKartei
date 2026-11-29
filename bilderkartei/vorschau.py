@@ -92,7 +92,7 @@ class Vorschau:
         return len(self.daten) // 1024
 
 
-def _verkleinern(bild: Image.Image, kante: int) -> Image.Image:
+def _verkleinern(bild: Image.Image, kante: int, deckeln: bool = True) -> Image.Image:
     """Auf die Zielkante bringen, Ausrichtung beachten, Farbraum klären.
 
     `exif_transpose` ist nicht optional: Viele Kameras speichern das Bild
@@ -104,7 +104,7 @@ def _verkleinern(bild: Image.Image, kante: int) -> Image.Image:
     if bild.mode not in ("RGB", "L"):
         # RGBA, CMYK, Palettenbilder und 16-Bit-TIFF kann JPEG nicht.
         bild = bild.convert("RGB")
-    grenze = min(kante, HOECHSTE_KANTE)
+    grenze = min(kante, HOECHSTE_KANTE) if deckeln else kante
     if max(bild.size) > grenze:
         bild.thumbnail((grenze, grenze), Image.LANCZOS)
     return bild
@@ -161,8 +161,8 @@ def _entwickelt(pfad: Path) -> bytes | None:
             ort,
             str(pfad),
             str(ziel),
-            "--width", str(HOECHSTE_KANTE),
-            "--height", str(HOECHSTE_KANTE),
+            "--width", str(max(HOECHSTE_KANTE, 2400)),
+            "--height", str(max(HOECHSTE_KANTE, 2400)),
             "--core",
             "--configdir", str(Path(arbeit) / "konfig"),
             "--library", ":memory:",
@@ -176,15 +176,27 @@ def _entwickelt(pfad: Path) -> bytes | None:
     return None
 
 
-def erzeugen(pfad: Path, ist_roh: bool, typ: str = "", kante: int = ZIELKANTE) -> Vorschau:
+def erzeugen(
+    pfad: Path,
+    ist_roh: bool,
+    typ: str = "",
+    kante: int = ZIELKANTE,
+    fuer_anzeige: bool = False,
+) -> Vorschau:
     """Aus einer beliebigen Bilddatei ein JPEG machen.
 
     Die Reihenfolge ist nach Kosten sortiert: erst das, was Pillow allein
     kann, dann die eingebettete Vorschau, zuletzt die echte Entwicklung.
 
     Die Originaldatei wird ausschließlich gelesen. Es entsteht keine Kopie
-    auf der Platte - das Ergebnis liegt im Speicher und geht von dort an
-    die Bilderkennung.
+    auf der Platte - das Ergebnis liegt im Speicher.
+
+    `fuer_anzeige=True` umgeht `HOECHSTE_KANTE`. Diese Grenze sagt, was
+    die **Bilderkennung** annimmt, und hat auf dem Bildschirm nichts zu
+    suchen: Die Großansicht forderte 2400 Punkte an und bekam 1568 - eine
+    Konstante mit einem Zweck, angewandt an einer Stelle mit einem
+    anderen. Aufgefallen ist das erst beim Ausprobieren an einem echten
+    Bild.
     """
     if not pfad.is_file():
         raise KeineVorschau(f"Die Datei liegt nicht mehr an ihrem Platz: {pfad}")
@@ -192,7 +204,7 @@ def erzeugen(pfad: Path, ist_roh: bool, typ: str = "", kante: int = ZIELKANTE) -
     if not ist_roh:
         try:
             with Image.open(pfad) as bild:
-                return _als_jpeg(_verkleinern(bild, kante), "direkt")
+                return _als_jpeg(_verkleinern(bild, kante, not fuer_anzeige), "direkt")
         except (OSError, Image.DecompressionBombError, ValueError) as fehler:
             # Kein Abbruch: Eine HEIC-Datei ohne passendes Zusatzpaket
             # landet hier, und für sie kann exiftool trotzdem eine
@@ -205,11 +217,15 @@ def erzeugen(pfad: Path, ist_roh: bool, typ: str = "", kante: int = ZIELKANTE) -
 
     if (daten := _eingebettete(pfad)) is not None:
         with Image.open(io.BytesIO(daten)) as bild:
-            return _als_jpeg(_verkleinern(bild, kante), "eingebettet")
+            return _als_jpeg(
+                _verkleinern(bild, kante, not fuer_anzeige), "eingebettet"
+            )
 
     if ist_roh and (daten := _entwickelt(pfad)) is not None:
         with Image.open(io.BytesIO(daten)) as bild:
-            return _als_jpeg(_verkleinern(bild, kante), "entwickelt")
+            return _als_jpeg(
+                _verkleinern(bild, kante, not fuer_anzeige), "entwickelt"
+            )
 
     # Hier wird ausdrücklich geworfen und nicht None zurückgegeben: Ein
     # Auffangnetz, das aus »ging nicht« ein leeres Ergebnis macht, erzeugt

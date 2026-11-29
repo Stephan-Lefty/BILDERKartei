@@ -72,6 +72,7 @@ def _bauplaene(kartei_datei: Path):
     vollständig ist.
     """
     from bilderkartei import bildbearbeitung
+    from bilderkartei.ui.grossansicht import Grossansicht
     from bilderkartei.ui.hauptfenster import Hauptfenster
     from bilderkartei.ui.programmwahl import ProgrammWahl
 
@@ -79,6 +80,7 @@ def _bauplaene(kartei_datei: Path):
         "Hauptfenster": lambda: Hauptfenster(kartei_datei),
         "ProgrammWahl (leer)": lambda: ProgrammWahl(bildbearbeitung.Wahl()),
         "ProgrammWahl (gefüllt)": lambda: ProgrammWahl(bildbearbeitung.vorschlag()),
+        "Grossansicht": Grossansicht,
     }
 
 
@@ -197,9 +199,27 @@ def lauf() -> tuple[list[Befund], int]:
     return alle, ausgelassen
 
 
+def fensternamen() -> set[str]:
+    """Die Namen der Fensterklassen, die hier geprüft werden.
+
+    Für den Wächtertest: Ein neues Fenster ohne Eintrag in `_bauplaene`
+    wird nie geprüft, und das fällt niemandem auf. Genau das ist bei
+    MailBurg passiert – zehn von einunddreißig Fenstern, und das
+    Werkzeug meldete dazu brav »nichts abgeschnitten«.
+    """
+    import tempfile as _t
+
+    with _t.TemporaryDirectory() as arbeit:
+        return {
+            bauen.__name__ if hasattr(bauen, "__name__") and bauen.__name__ != "<lambda>"
+            else name
+            for name, bauen in _bauplaene(Path(arbeit) / "k.sqlite").items()
+        }
+
+
 def main() -> int:
     befunde, ausgelassen = lauf()
-    anzahl_fenster = 3
+    anzahl_fenster = len(_bauplaene(Path("/nonexistent/k.sqlite")))
     print(
         f"{anzahl_fenster} Fenster bei {len(GROESSEN)} Schriftgrößen "
         f"({', '.join(f'{g}pt' for g in GROESSEN)}) geprüft.\n"

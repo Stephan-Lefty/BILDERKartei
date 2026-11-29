@@ -88,6 +88,7 @@ class Hauptfenster(QMainWindow):
         self.leser: OrdnerLesen | None = None
         self.beschrifter: Verschlagworten | None = None
         self.speicher = vorschaubilder.Speicher()
+        self.lupe = None
         self._gewaehlter_ordner = ""
 
         self.setWindowTitle(PROGRAMM)
@@ -224,7 +225,7 @@ class Hauptfenster(QMainWindow):
         self.bilderliste.setUniformItemSizes(True)
         self.bilderliste.setSelectionMode(QAbstractItemView.SingleSelection)
         self.bilderliste.currentItemChanged.connect(self._bild_gewaehlt)
-        self.bilderliste.itemActivated.connect(self._bild_oeffnen)
+        self.bilderliste.itemActivated.connect(self._gross_ansehen)
         self.bilderliste.verticalScrollBar().valueChanged.connect(self._sichtbares_nachladen)
         lage.addWidget(self.bilderliste, 1)
 
@@ -264,6 +265,12 @@ class Hauptfenster(QMainWindow):
         # wurde zu »n Bildbearbeitungsprogramm öffne« abgeschnitten - und
         # es sagt auch weniger: Wer »In darktable öffnen« liest, weiß,
         # was gleich passiert.
+        self.knopf_gross = QPushButton("Groß ansehen")
+        self.knopf_gross.setToolTip("Das Bild in einem eigenen Fenster ansehen")
+        self.knopf_gross.clicked.connect(self._gross_ansehen)
+        self.knopf_gross.setEnabled(False)
+        lage.addWidget(self.knopf_gross)
+
         self.knopf_oeffnen = QPushButton("Bild öffnen")
         self.knopf_oeffnen.setObjectName("Haupt")
         self.knopf_oeffnen.clicked.connect(self._bild_oeffnen)
@@ -608,6 +615,7 @@ class Hauptfenster(QMainWindow):
         if eintrag is None:
             self.knopf_oeffnen.setEnabled(False)
             self.knopf_ordner.setEnabled(False)
+            self.knopf_gross.setEnabled(False)
             self.grossbild.clear()
             self.dateiname.setText("")
             self.bildangaben.setText("")
@@ -620,6 +628,7 @@ class Hauptfenster(QMainWindow):
         vorhanden = bool(pfad) and Path(pfad).is_file()
         self.knopf_oeffnen.setEnabled(vorhanden)
         self.knopf_ordner.setEnabled(vorhanden)
+        self.knopf_gross.setEnabled(vorhanden)
 
         self.dateiname.setText(Path(pfad).name if pfad else "(nicht auffindbar)")
         orte = self.kartei.pfade_von(bild_id)
@@ -646,12 +655,53 @@ class Hauptfenster(QMainWindow):
         else:
             self.grossbild.clear()
         self._oeffnen_knopf_beschriften()
+        if self.lupe is not None and self.lupe.isVisible():
+            self._lupe_fuellen()
 
     def _grossbild_setzen(self, bild: QPixmap) -> None:
         platz = self.grossbild.size()
         self.grossbild.setPixmap(
             bild.scaled(platz, Qt.KeepAspectRatio, Qt.SmoothTransformation)
         )
+
+    @Slot()
+    def _gross_ansehen(self) -> None:
+        """Das gewählte Bild in einem eigenen Fenster anzeigen."""
+        from .grossansicht import Grossansicht
+
+        if self.bilderliste.currentItem() is None:
+            return
+        if self.lupe is None:
+            self.lupe = Grossansicht(self)
+            self.lupe.blaettern.connect(self._lupe_blaettern)
+        self._lupe_fuellen()
+        self.lupe.show()
+        self.lupe.raise_()
+        self.lupe.activateWindow()
+
+    def _lupe_fuellen(self) -> None:
+        eintrag = self.bilderliste.currentItem()
+        if eintrag is None or self.lupe is None:
+            return
+        pfad = eintrag.data(PFAD)
+        if not pfad:
+            return
+        reihe = self.bilderliste.currentRow()
+        tags = self.kartei.tags_von(eintrag.data(BILD_ID))
+        beschriftung = Path(pfad).name
+        if tags:
+            beschriftung += " · " + ", ".join(de for de, _ in tags)
+        self.lupe.zeigen(Path(pfad), bool(eintrag.data(IST_ROH)), beschriftung)
+        self.lupe.blaetterknoepfe(
+            reihe > 0, reihe < self.bilderliste.count() - 1
+        )
+
+    @Slot(int)
+    def _lupe_blaettern(self, richtung: int) -> None:
+        """Im Hauptfenster weiterschalten – die Lupe folgt von selbst."""
+        neu = self.bilderliste.currentRow() + richtung
+        if 0 <= neu < self.bilderliste.count():
+            self.bilderliste.setCurrentRow(neu)
 
     @Slot()
     def _bild_oeffnen(self) -> None:
