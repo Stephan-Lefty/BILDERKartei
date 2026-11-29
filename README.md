@@ -78,8 +78,12 @@ Abrechnung.
 
 Den größten Einfluss hat die Bildgröße. BILDERKartei verkleinert jedes Bild
 vorher auf 1024 Punkte; das reicht für die Frage, was darauf zu sehen ist,
-und kostet einen Bruchteil der vollen Auflösung. Ein kleineres Modell senkt
-die Kosten noch einmal deutlich.
+und kostet einen Bruchteil der vollen Auflösung.
+
+Eingetragen ist **Haiku 4.5**, das günstigste Modell. An einem echten Archiv
+gemessen sind das rund **5,50 US-Dollar je tausend Bilder**. Wer feinere
+Beschreibungen will, trägt in `bilderkartei/verschlagwortung.py` ein
+größeres Modell ein – das kostet etwa das Fünffache.
 
 ## Stand
 

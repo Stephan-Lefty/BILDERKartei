@@ -120,14 +120,23 @@ class VorschauTest(unittest.TestCase):
             places=1,
         )
 
-    def test_verkleinern_senkt_die_token_deutlich(self):
-        """Der wirksamste Hebel auf die Kosten eines Durchlaufs."""
+    def test_verkleinern_senkt_die_token_im_quadrat(self):
+        """Der wirksamste Hebel auf die Kosten eines Durchlaufs.
+
+        Geprüft wird das Verhältnis zur Kantenlänge, nicht eine feste
+        Zahl: Die Obergrenze hängt am gewählten Modell (1568 bei Haiku,
+        2576 ab Opus 4.7) und hat sich schon einmal geändert – ein Test
+        mit einer eingetragenen Schwelle wurde dabei rot, ohne dass
+        etwas kaputt war.
+        """
         datei = bild_schreiben(self.arbeit / "gross.jpg", "JPEG", (3000, 2000))
         voll = vorschau.erzeugen(datei, ist_roh=False, kante=vorschau.HOECHSTE_KANTE)
-        sparsam = vorschau.erzeugen(datei, ist_roh=False, kante=1024)
-        self.assertGreater(
-            vorschau.geschaetzte_token(voll) / vorschau.geschaetzte_token(sparsam), 2.5
-        )
+        sparsam = vorschau.erzeugen(datei, ist_roh=False, kante=512)
+
+        gemessen = vorschau.geschaetzte_token(voll) / vorschau.geschaetzte_token(sparsam)
+        erwartet = (voll.breite / sparsam.breite) ** 2
+        self.assertAlmostEqual(gemessen, erwartet, delta=0.1)
+        self.assertGreater(gemessen, 2.0, "Verkleinern muss sich deutlich lohnen")
 
 
 if __name__ == "__main__":

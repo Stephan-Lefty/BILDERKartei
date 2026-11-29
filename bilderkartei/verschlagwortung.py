@@ -35,11 +35,15 @@ from typing import Any
 
 from .vorschau import Vorschau
 
-#: Das Modell. Opus 4.8 liefert die beste Beschreibung; `claude-haiku-4-5`
-#: kostet ein Fünftel pro Token und reicht für reines Verschlagworten
-#: vermutlich aus. Das ist eine Kostenentscheidung des Anwenders, keine
-#: technische - umgestellt wird sie hier oder über `Verschlagworter`.
-MODELL = "claude-opus-4-8"
+#: Das Modell. **Haiku 4.5 auf Stephans Entscheidung vom 29.11.2026** –
+#: gemessen an seinem Archiv von 2026 (809 Bilder) kostet es rund 4 statt
+#: 21 US-Dollar. Für die Frage »was ist auf diesem Bild zu sehen« reicht
+#: es; für feinere Beschreibungen wäre `claude-opus-4-8` die Wahl.
+#:
+#: Wer das umstellt, sieht auch bei `vorschau.HOECHSTE_KANTE` nach: Die
+#: Modelle nehmen verschieden große Bilder an, und ein zu großes wird
+#: serverseitig verkleinert - bezahlt wird es trotzdem.
+MODELL = "claude-haiku-4-5"
 
 #: Preise je Million Token, Stand 2026-11-29. Sie ändern sich; wer sie
 #: anpasst, setzt auch das Datum neu. Eine Schätzung mit alten Preisen

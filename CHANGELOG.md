@@ -16,6 +16,15 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
   Kameradateien gelaufen« ausgeräumt – für Sony. Andere Hersteller
   bleiben offen.
 
+### Geändert
+
+- **Das Modell ist Haiku 4.5** (Stephans Entscheidung vom 29.11.2026).
+  Gemessen rund 5,50 US-Dollar je tausend Bilder statt etwa 27 mit
+  Opus 4.8.
+- `HOECHSTE_KANTE` steht damit auf 1568 statt 2576 Punkten: Haiku nimmt
+  keine größeren Bilder an, und ein zu großes wird auf der Gegenseite
+  verkleinert – bezahlt wird trotzdem, was ankam.
+
 ### Behoben
 
 - Pillow warnte bei jedem zweiten Sony-JPEG »malformed MPO file«. Die

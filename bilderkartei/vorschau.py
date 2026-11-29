@@ -48,8 +48,16 @@ from . import werkzeuge
 ZIELKANTE = 1024
 
 #: Die Obergrenze, die die Bilderkennung verarbeitet. Darüber hinaus zu
-#: schicken bringt nichts und kostet.
-HOECHSTE_KANTE = 2576
+#: schicken bringt nichts und kostet trotzdem: Ein zu großes Bild wird
+#: auf der Gegenseite verkleinert, abgerechnet wird aber, was ankam.
+#:
+#: **Der Wert hängt am Modell.** 1568 Punkte nimmt jedes Modell an;
+#: 2576 können erst Opus 4.7 und neuer sowie Sonnet 5. Hier steht
+#: deshalb der kleinere Wert, denn eingetragen ist Haiku 4.5. Wer in
+#: `verschlagwortung.MODELL` auf ein größeres Modell wechselt, kann ihn
+#: anheben - muss es aber nicht: Für die Frage, was auf einem Bild zu
+#: sehen ist, reicht `ZIELKANTE` ohnehin.
+HOECHSTE_KANTE = 1568
 
 #: JPEG-Güte. 85 ist der übliche Punkt, an dem mehr Güte fast nur noch
 #: Dateigröße bringt.

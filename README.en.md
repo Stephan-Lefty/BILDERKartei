@@ -76,7 +76,12 @@ is shown before the run starts** – not afterwards on a bill.
 
 Image size has the largest effect. BILDERKartei scales every picture down to
 1024 pixels first; that is ample for the question of what is in the frame,
-and costs a fraction of full resolution. A smaller model reduces it further.
+and costs a fraction of full resolution.
+
+The configured model is **Haiku 4.5**, the cheapest one. Measured against a
+real archive that is roughly **5.50 US dollars per thousand images**. For
+finer descriptions, set a larger model in
+`bilderkartei/verschlagwortung.py` – expect about five times the cost.
 
 ## Status
 
