@@ -202,11 +202,16 @@ class Hauptfenster(QMainWindow):
         lage.addWidget(Ueberschrift("Schlagwörter"))
         self.schlagwortliste = QListWidget()
         self.schlagwortliste.setAlternatingRowColors(True)
-        self.schlagwortliste.itemClicked.connect(self._schlagwort_angeklickt)
+        # Mehrfachauswahl: Monat und Jahr sind getrennte Schlagwörter,
+        # und sie zu kombinieren ist der häufigste Fall überhaupt.
+        # Mit nur einem Suchfeld ginge das nicht.
+        self.schlagwortliste.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.schlagwortliste.itemSelectionChanged.connect(self._schlagwoerter_gewaehlt)
         lage.addWidget(self.schlagwortliste)
 
         hinweis = Fliesstext(
-            "Zum Suchen anklicken. Die Liste zeigt die häufigsten zuerst.",
+            "Anklicken zum Suchen. Mehrere mit Strg – dann werden nur "
+            "Bilder gezeigt, die alle tragen, etwa »oktober« und »2026«.",
             leise=True,
         )
         lage.addWidget(hinweis)
@@ -439,12 +444,14 @@ class Hauptfenster(QMainWindow):
         self._suchen()
 
     def _schlagwoerter_laden(self) -> None:
+        self.schlagwortliste.blockSignals(True)
         self.schlagwortliste.clear()
         for zeile in self.kartei.haeufige_tags(60):
             eintrag = QListWidgetItem(f"{zeile['de']}  ({zeile['anzahl']})")
             eintrag.setData(Qt.UserRole, zeile["de"])
             eintrag.setToolTip(f"englisch: {zeile['en']}")
             self.schlagwortliste.addItem(eintrag)
+        self.schlagwortliste.blockSignals(False)
 
     # -- Ordner einlesen ---------------------------------------------------
 
@@ -536,10 +543,15 @@ class Hauptfenster(QMainWindow):
     @Slot()
     def _suchen(self) -> None:
         wort = self.suchfeld.text().strip()
+        if not wort and getattr(self, "_gewaehlte_tags", None):
+            treffer = self.kartei.suchen_nach_tags(self._gewaehlte_tags, TREFFER_GRENZE)
+            self._treffer_zeigen(treffer, "")
+            return
         if wort:
             # Ein Suchbegriff gilt über alle Ordner – wer sucht, will
             # finden, nicht erst den richtigen Ordner anklicken.
             self._gewaehlter_ordner = ""
+            self._gewaehlte_tags = []
             treffer = self.kartei.suchen(wort, TREFFER_GRENZE)
         elif self._gewaehlter_ordner:
             treffer = self.kartei.suchen_in_ordner(
@@ -574,6 +586,12 @@ class Hauptfenster(QMainWindow):
             )
         elif wort:
             self.trefferzeile.setText(f"{anzahl} Bilder zu »{wort}«")
+        elif getattr(self, "_gewaehlte_tags", None):
+            self.trefferzeile.setText(
+                f"{anzahl} Bilder mit " + " + ".join(
+                    f"»{w}«" for w in self._gewaehlte_tags
+                )
+            )
         elif self._gewaehlter_ordner:
             name = Path(self._gewaehlter_ordner).name
             self.trefferzeile.setText(f"{anzahl} Bilder aus »{name}«")
@@ -618,9 +636,20 @@ class Hauptfenster(QMainWindow):
         if aktuell is not None and aktuell.data(BILD_ID) == bild_id:
             self._grossbild_setzen(pixmap)
 
-    @Slot(QListWidgetItem)
-    def _schlagwort_angeklickt(self, eintrag: QListWidgetItem) -> None:
-        self.suchfeld.setText(eintrag.data(Qt.UserRole))
+    @Slot()
+    def _schlagwoerter_gewaehlt(self) -> None:
+        """Ein oder mehrere Schlagwörter anklicken filtert die Liste."""
+        gewaehlt = [
+            e.data(Qt.UserRole) for e in self.schlagwortliste.selectedItems()
+        ]
+        self._gewaehlte_tags = [w for w in gewaehlt if w]
+        if self._gewaehlte_tags:
+            # Das Suchfeld leeren, ohne eine neue Suche auszulösen –
+            # sonst setzt der Textwächter die Auswahl sofort zurück.
+            self.suchfeld.blockSignals(True)
+            self.suchfeld.clear()
+            self.suchfeld.blockSignals(False)
+            self._gewaehlter_ordner = ""
         self._suchen()
 
     # -- Einzelnes Bild ----------------------------------------------------

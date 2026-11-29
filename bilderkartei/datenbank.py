@@ -166,6 +166,66 @@ class KarteiZuNeu(RuntimeError):
     """Die Kartei stammt aus einer neueren Fassung des Programms."""
 
 
+#: Monatsnamen in beiden Sprachen, nach Nummer. Fest eingetragen und
+#: nicht aus `locale` geholt: Die Kartei soll auf jedem Rechner dieselben
+#: Schlagwörter tragen, unabhängig davon, welche Spracheinstellung dort
+#: gilt. Ein Archiv, das auf einem englischen System »november« und auf
+#: einem deutschen »November« schreibt, wäre nicht durchsuchbar.
+MONATE = {
+    1: ("januar", "january"), 2: ("februar", "february"),
+    3: ("märz", "march"), 4: ("april", "april"),
+    5: ("mai", "may"), 6: ("juni", "june"),
+    7: ("juli", "july"), 8: ("august", "august"),
+    9: ("september", "september"), 10: ("oktober", "october"),
+    11: ("november", "november"), 12: ("dezember", "december"),
+}
+
+
+def zeit_tags(aufnahme_zeit: str) -> list[tuple[str, str]]:
+    """Aus »2026-02-14 09:47:44« die Schlagwörter für Zeitsuchen.
+
+    **Genau zwei: das Jahr und der Monat, getrennt.** Keine Kombination
+    »februar 2026« – Stephans Entscheidung vom 29.11.2026, und sie ist
+    richtig: Über zehn Jahre Archiv ergäbe das hundertzwanzig Einträge
+    in der Schlagwortliste, die damit unbrauchbar würde. Getrennt sind
+    es zwölf Monate und eine Handvoll Jahre, beide anklickbar.
+
+    **Diese Schlagwörter kosten nichts.** Das Datum steht im EXIF; es
+    muss niemand erraten und niemand bezahlen. Sie entstehen deshalb
+    schon beim Einlesen und nicht erst beim Verschlagworten – wer
+    gerade einen Ordner aufgenommen hat, kann sofort nach dem Jahr
+    suchen.
+    """
+    if len(aufnahme_zeit) < 7:
+        return []
+    jahr, _, rest = aufnahme_zeit.partition("-")
+    monat_zahl = rest[:2]
+    if not jahr.isdigit() or not monat_zahl.isdigit():
+        return []
+    nummer = int(monat_zahl)
+    if nummer not in MONATE:
+        return []
+    return [(jahr, jahr), MONATE[nummer]]
+
+
+def kamera_tag(kamera: str) -> list[tuple[str, str]]:
+    """Das Kameramodell als Schlagwort.
+
+    Damit lassen sich die Aufnahmen eines Geräts zusammen ansehen –
+    etwa alle Handyfotos von allen Kamerabildern trennen. Der Name
+    bleibt, wie die Kamera ihn schreibt: »ILCE-6600« ist die Sony, und
+    wer danach sucht, tippt genau das.
+
+    Gleich in beiden Sprachen, weil ein Modellname keine Übersetzung
+    hat – sonst stünde er nur in der deutschen Spalte und wäre über die
+    englische Suche nicht zu finden.
+    """
+    name = " ".join(kamera.split()).strip()
+    if not name or len(name) > 60:
+        return []
+    return [(name, name)]
+
+
 def _jetzt() -> str:
     """Zeitstempel in UTC, als ISO-8601 mit Zeitzone.
 
@@ -282,11 +342,45 @@ class Kartei:
         neu = bild_id is None
         if neu:
             zeiger = self.verbindung.execute(
-                "INSERT INTO bild (groesse, kopf_hash, dateityp, ist_roh) "
-                "VALUES (?, ?, ?, ?)",
-                (befund.groesse, befund.kopf_hash, befund.typ, int(befund.ist_roh)),
+                "INSERT INTO bild (groesse, kopf_hash, dateityp, ist_roh, "
+                "  aufnahme_zeit, kamera) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    befund.groesse,
+                    befund.kopf_hash,
+                    befund.typ,
+                    int(befund.ist_roh),
+                    befund.aufnahme_zeit or None,
+                    befund.kamera or None,
+                ),
             )
             bild_id = int(zeiger.lastrowid)
+            # Jahr und Monat sofort als Schlagwörter – sie stehen in der
+            # Datei und kosten nichts. So lässt sich nach Zeit suchen,
+            # bevor irgendetwas verschlagwortet (und bezahlt) wurde.
+            self._tags_setzen(
+                bild_id,
+                zeit_tags(befund.aufnahme_zeit) + kamera_tag(befund.kamera),
+            )
+
+        else:
+            # Ein schon bekanntes Bild: Aufnahmezeit nachtragen, falls sie
+            # fehlt. Karteien, die vor dieser Erweiterung entstanden sind,
+            # bekommen ihre Zeit-Schlagwörter so beim nächsten Durchsehen –
+            # ohne dass jemand von vorn anfangen muss.
+            if befund.aufnahme_zeit:
+                zeile = self.verbindung.execute(
+                    "SELECT aufnahme_zeit FROM bild WHERE id = ?", (bild_id,)
+                ).fetchone()
+                if zeile and not zeile["aufnahme_zeit"]:
+                    self.verbindung.execute(
+                        "UPDATE bild SET aufnahme_zeit = ?, kamera = COALESCE(kamera, ?) "
+                        "WHERE id = ?",
+                        (befund.aufnahme_zeit, befund.kamera or None, bild_id),
+                    )
+                    self._tags_setzen(
+                bild_id,
+                zeit_tags(befund.aufnahme_zeit) + kamera_tag(befund.kamera),
+            )
 
         self.verbindung.execute(
             "INSERT INTO fundort (bild_id, pfad, endung_passt, zuerst_gesehen, zuletzt_gesehen) "
@@ -520,6 +614,17 @@ class Kartei:
             )
         )
 
+    def _tags_setzen(self, bild_id: int, tags: list[tuple[str, str]]) -> None:
+        """Schlagwörter zuordnen, jeweils an ihrer Hauptform."""
+        for de, en in tags:
+            if not de.strip():
+                continue
+            tag_id = self._hauptform("tag", self._begriff_id("tag", de, en))
+            self.verbindung.execute(
+                "INSERT OR IGNORE INTO bild_tag (bild_id, tag_id) VALUES (?, ?)",
+                (bild_id, tag_id),
+            )
+
     def verschlagwortung_schreiben(
         self,
         bild_id: int,
@@ -560,13 +665,19 @@ class Kartei:
                 ),
             )
             self.verbindung.execute("DELETE FROM bild_tag WHERE bild_id = ?", (bild_id,))
-            for de, en in tags:
-                if not de.strip():
-                    continue
-                tag_id = self._hauptform("tag", self._begriff_id("tag", de, en))
-                self.verbindung.execute(
-                    "INSERT OR IGNORE INTO bild_tag (bild_id, tag_id) VALUES (?, ?)",
-                    (bild_id, tag_id),
+            self._tags_setzen(bild_id, tags)
+            # Die Zeit-Schlagwörter wieder dazu: Sie stammen nicht von
+            # der Bilderkennung und dürfen von ihr auch nicht überschrieben
+            # werden. Ohne das verschwände beim Verschlagworten die
+            # Möglichkeit, nach dem Aufnahmejahr zu suchen.
+            zeile = self.verbindung.execute(
+                "SELECT aufnahme_zeit, kamera FROM bild WHERE id = ?", (bild_id,)
+            ).fetchone()
+            if zeile:
+                self._tags_setzen(
+                    bild_id,
+                    zeit_tags(zeile["aufnahme_zeit"] or "")
+                    + kamera_tag(zeile["kamera"] or ""),
                 )
 
     # -- Suchen ------------------------------------------------------------
@@ -629,6 +740,43 @@ class Kartei:
                 "LEFT JOIN kategorie k ON k.id = b.kategorie_id "
                 "ORDER BY b.id DESC LIMIT ?",
                 (grenze,),
+            )
+        )
+
+    def suchen_nach_tags(self, woerter: list[str], grenze: int = 500) -> list[sqlite3.Row]:
+        """Bilder, die **alle** genannten Schlagwörter tragen.
+
+        Und nicht »eines davon«: Wer »oktober« und »2026« anklickt, will
+        die Oktoberbilder aus 2026 – nicht alle Oktober plus alle 2026.
+        Genau dafür sind Monat und Jahr getrennte Schlagwörter.
+
+        Aliasse zählen mit: Ein zusammengelegter Begriff findet die
+        Bilder, die inzwischen unter der Hauptform stehen.
+        """
+        sauber = [w.strip().casefold() for w in woerter if w.strip()]
+        if not sauber:
+            return []
+        # Je Schlagwort eine Bedingung, die erfüllt sein muss. Ein
+        # einzelnes IN mit COUNT wäre kürzer, träfe aber »eines davon«.
+        bedingung = " AND ".join(
+            "EXISTS (SELECT 1 FROM bild_tag bt JOIN tag t ON t.id = bt.tag_id "
+            "        LEFT JOIN tag a ON a.haupt_id = t.id "
+            "        WHERE bt.bild_id = b.id AND (t.de = ? OR a.de = ?))"
+            for _ in sauber
+        )
+        werte: list = []
+        for wort in sauber:
+            werte.extend((wort, wort))
+        return list(
+            self.verbindung.execute(
+                "SELECT b.id, b.dateityp, b.ist_roh, b.beschreibung_de, "
+                "  k.de AS kategorie_de, k.en AS kategorie_en, "
+                "  (SELECT f.pfad FROM fundort f WHERE f.bild_id = b.id "
+                "    ORDER BY f.fehlt_seit IS NOT NULL, f.id LIMIT 1) AS pfad, "
+                "  (SELECT COUNT(*) FROM fundort f WHERE f.bild_id = b.id) AS orte "
+                "FROM bild b LEFT JOIN kategorie k ON k.id = b.kategorie_id "
+                f"WHERE {bedingung} ORDER BY b.aufnahme_zeit DESC, b.id DESC LIMIT ?",
+                (*werte, grenze),
             )
         )
 

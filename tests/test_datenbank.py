@@ -507,3 +507,88 @@ class ZugangTest(unittest.TestCase):
         zugang.speichern("sk-ant-" + "g" * 40)
         zugang.entfernen()
         self.assertFalse(zugang.vorhanden())
+
+
+class ZeitUndKameraTest(unittest.TestCase):
+    """Jahr, Monat und Kamera kommen aus der Datei und kosten nichts."""
+
+    def setUp(self) -> None:
+        self.arbeit = Path(tempfile.mkdtemp(prefix="bk-test-"))
+        self.kartei = datenbank.Kartei.oeffnen(self.arbeit / "kartei.sqlite")
+
+    def tearDown(self) -> None:
+        self.kartei.schliessen()
+        shutil.rmtree(self.arbeit, ignore_errors=True)
+
+    def _bild(self, n: int, zeit: str, kamera: str = "") -> int:
+        b = Befund(
+            pfad=Path(f"/a/{n}.jpg"), groesse=n + 1, kopf_hash=f"h{n}",
+            typ="JPEG", typ_endung="JPG", endung_passt=True, ist_roh=False,
+            aufnahme_zeit=zeit, kamera=kamera,
+        )
+        return self.kartei.fundort_merken(b)[0]
+
+    def test_jahr_und_monat_sind_getrennt(self):
+        """Keine Kombination »oktober 2026« – die Liste würde unbrauchbar."""
+        tags = datenbank.zeit_tags("2026-10-17 11:41:14")
+        self.assertEqual(tags, [("2026", "2026"), ("oktober", "october")])
+
+    def test_monat_zweisprachig(self):
+        self.assertEqual(datenbank.zeit_tags("2026-03-01 00:00:00")[1], ("märz", "march"))
+
+    def test_unbrauchbares_datum_ergibt_nichts(self):
+        for murks in ("", "kein Datum", "0000-00-00 00:00:00", "2026-13-01 00:00:00"):
+            with self.subTest(wert=murks):
+                self.assertEqual(datenbank.zeit_tags(murks), [])
+
+    def test_kameraname_bleibt_wie_er_ist(self):
+        self.assertEqual(datenbank.kamera_tag("ILCE-6600"), [("ILCE-6600", "ILCE-6600")])
+        self.assertEqual(datenbank.kamera_tag("  "), [])
+        self.assertEqual(datenbank.kamera_tag("x" * 80), [], "Unsinn wird nicht zum Tag")
+
+    def test_tags_entstehen_schon_beim_einlesen(self):
+        """Ohne einen Cent auszugeben."""
+        bild = self._bild(1, "2026-10-17 11:41:14", "ILCE-6600")
+        namen = [de for de, _ in self.kartei.tags_von(bild)]
+        self.assertIn("2026", namen)
+        self.assertIn("oktober", namen)
+        self.assertIn("ilce-6600", namen)
+
+    def test_verschlagworten_wirft_die_zeit_tags_nicht_weg(self):
+        bild = self._bild(1, "2026-10-17 11:41:14", "ILCE-6600")
+        self.kartei.verschlagwortung_schreiben(bild, ("natur", "nature"), [("baum", "tree")])
+        namen = [de for de, _ in self.kartei.tags_von(bild)]
+        for erwartet in ("2026", "oktober", "ilce-6600", "baum"):
+            self.assertIn(erwartet, namen)
+
+    def test_zwei_tags_werden_und_verknuepft(self):
+        """Der eigentliche Zweck der Trennung von Monat und Jahr."""
+        self._bild(1, "2026-10-17 11:41:14")
+        self._bild(2, "2025-10-02 08:00:00")
+        self._bild(3, "2026-02-14 09:47:44")
+        self.assertEqual(len(self.kartei.suchen_nach_tags(["oktober"])), 2)
+        self.assertEqual(len(self.kartei.suchen_nach_tags(["2026"])), 2)
+        self.assertEqual(len(self.kartei.suchen_nach_tags(["oktober", "2026"])), 1)
+
+    def test_kamera_laesst_sich_mit_jahr_kombinieren(self):
+        self._bild(1, "2026-10-17 11:41:14", "ILCE-6600")
+        self._bild(2, "2025-10-02 08:00:00", "ILCE-6600")
+        self._bild(3, "2026-10-01 08:00:00", "motorola edge 50")
+        self.assertEqual(len(self.kartei.suchen_nach_tags(["ilce-6600", "2026"])), 1)
+
+    def test_leere_auswahl_liefert_nichts(self):
+        self._bild(1, "2026-10-17 11:41:14")
+        self.assertEqual(self.kartei.suchen_nach_tags([]), [])
+        self.assertEqual(self.kartei.suchen_nach_tags(["  "]), [])
+
+    def test_zeit_wird_bei_bekanntem_bild_nachgetragen(self):
+        """Karteien von vor dieser Erweiterung bekommen die Tags nach."""
+        ohne = self._bild(1, "")
+        self.assertEqual(self.kartei.tags_von(ohne), [])
+        self.kartei.fundort_merken(
+            Befund(Path("/a/1.jpg"), 2, "h1", "JPEG", "JPG", True, False,
+                   aufnahme_zeit="2026-10-17 11:41:14", kamera="ILCE-6600")
+        )
+        namen = [de for de, _ in self.kartei.tags_von(ohne)]
+        self.assertIn("2026", namen)
+        self.assertIn("ilce-6600", namen)
