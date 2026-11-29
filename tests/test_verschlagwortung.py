@@ -452,3 +452,63 @@ class StapelTest(unittest.TestCase):
         einzeln = v.kosten_schaetzen(1000, 900)
         stapel = v.kosten_schaetzen(1000, 900, stapel=True)
         self.assertAlmostEqual(stapel.dollar * 2, einzeln.dollar, places=6)
+
+
+# -- Schlagwörter aufräumen ------------------------------------------------
+
+
+class AufraeumenTest(unittest.TestCase):
+    def test_anfrage_enthaelt_die_woerter_und_kein_bild(self):
+        anfrage = v.aufraeum_anfrage(["berg", "gebirge"])
+        inhalt = anfrage["messages"][0]["content"]
+        self.assertIsInstance(inhalt, str, "Hier gehört kein Bildblock hinein")
+        self.assertIn("berg", inhalt)
+        self.assertIn("gebirge", inhalt)
+
+    def test_gruppen_werden_ausgepackt(self):
+        antwort = json.dumps({"gruppen": [
+            {"hauptform": "berg", "varianten": ["gebirge"], "grund": "dasselbe"}
+        ]})
+        gruppen = v.gruppen_auspacken(antwort, {"berg", "gebirge"})
+        self.assertEqual(gruppen[0].hauptform, "berg")
+        self.assertEqual(gruppen[0].varianten, ("gebirge",))
+
+    def test_erfundene_begriffe_werden_verworfen(self):
+        """Sonst macht das Aufräumen die Liste länger statt kürzer."""
+        antwort = json.dumps({"gruppen": [
+            {"hauptform": "gibtsnicht", "varianten": ["berg"], "grund": ""},
+            {"hauptform": "berg", "varianten": ["auchnicht", "gebirge"], "grund": ""},
+        ]})
+        gruppen = v.gruppen_auspacken(antwort, {"berg", "gebirge"})
+        self.assertEqual(len(gruppen), 1)
+        self.assertEqual(gruppen[0].varianten, ("gebirge",))
+
+    def test_gruppe_ohne_gueltige_variante_faellt_weg(self):
+        antwort = json.dumps({"gruppen": [
+            {"hauptform": "berg", "varianten": ["erfunden"], "grund": ""}
+        ]})
+        self.assertEqual(v.gruppen_auspacken(antwort, {"berg"}), [])
+
+    def test_hauptform_als_eigene_variante_wird_ignoriert(self):
+        antwort = json.dumps({"gruppen": [
+            {"hauptform": "berg", "varianten": ["berg", "gebirge"], "grund": ""}
+        ]})
+        gruppen = v.gruppen_auspacken(antwort, {"berg", "gebirge"})
+        self.assertEqual(gruppen[0].varianten, ("gebirge",))
+
+    def test_lange_liste_wird_geteilt(self):
+        v.AUFRAEUM_GROESSE, alt = 10, v.AUFRAEUM_GROESSE
+        try:
+            dienst = _Dienst(antwort={"gruppen": []})
+            v.Aufraeumer(client=dienst).vorschlagen([f"w{i}" for i in range(25)])
+            self.assertEqual(len(dienst.anfragen), 3)
+        finally:
+            v.AUFRAEUM_GROESSE = alt
+
+    def test_aufraeumen_ist_viel_billiger_als_verschlagworten(self):
+        """Keine Bilder, nur Wörter – das ist der ganze Punkt."""
+        dienst = _Dienst(antwort={"gruppen": []})
+        werk = v.Aufraeumer(client=dienst)
+        werk.vorschlagen(["berg", "gebirge"])
+        bild_lauf = v.kosten_schaetzen(1, 900).dollar
+        self.assertLess(werk.kosten_bisher(), bild_lauf)

@@ -449,21 +449,75 @@ class Kartei:
             gesehen.add(aktuell)
         return aktuell
 
-    def zusammenlegen(self, tabelle: str, von_de: str, auf_de: str) -> None:
+    def zusammenlegen(self, tabelle: str, von_de: str, auf_de: str) -> int:
         """Zwei Schlagwörter zu einem machen, ohne eines zu verlieren.
 
-        »Gebirge« wird zu »berge«, aber »gebirge« bleibt als Verweis
+        »gebirge« wird zu »berg«, aber »gebirge« bleibt als Verweis
         stehen: Wer danach sucht, soll weiter fündig werden, und wer die
         Zusammenlegung rückgängig machen will, braucht den alten Begriff.
+
+        **Bestehende Zuordnungen wandern mit.** Das war im ersten Entwurf
+        nicht so, und die Funktion trug damit einen Namen, den sie nicht
+        einlöste: Sie legte nur *künftige* Verschlagwortungen zusammen,
+        während die vorhandenen Bilder am alten Begriff hängen blieben.
+        Bei einem Archiv, das längst verschlagwortet ist – also im
+        eigentlichen Anwendungsfall – bewirkte sie damit gar nichts.
+
+        Gibt zurück, wie viele Bilder umgehängt wurden.
         """
         if tabelle not in ("tag", "kategorie"):
             raise ValueError(f"Unbekannte Tabelle: {tabelle!r}")
         von = self._begriff_id(tabelle, von_de, von_de)
-        auf = self._begriff_id(tabelle, auf_de, auf_de)
+        auf = self._hauptform(tabelle, self._begriff_id(tabelle, auf_de, auf_de))
         if von == auf:
-            return
-        self.verbindung.execute(
-            f"UPDATE {tabelle} SET haupt_id = ? WHERE id = ?", (auf, von)  # noqa: S608
+            return 0
+
+        with self.verbindung:
+            self.verbindung.execute("BEGIN")
+            self.verbindung.execute(
+                f"UPDATE {tabelle} SET haupt_id = ? WHERE id = ?",  # noqa: S608
+                (auf, von),
+            )
+            if tabelle == "tag":
+                # Bilder, die beide Begriffe tragen, bekämen sonst denselben
+                # Eintrag zweimal - deshalb erst die Dubletten wegräumen,
+                # dann umhängen.
+                self.verbindung.execute(
+                    "DELETE FROM bild_tag WHERE tag_id = ? AND bild_id IN "
+                    "(SELECT bild_id FROM bild_tag WHERE tag_id = ?)",
+                    (von, auf),
+                )
+                zeiger = self.verbindung.execute(
+                    "UPDATE bild_tag SET tag_id = ? WHERE tag_id = ?", (auf, von)
+                )
+            else:
+                zeiger = self.verbindung.execute(
+                    "UPDATE bild SET kategorie_id = ? WHERE kategorie_id = ?",
+                    (auf, von),
+                )
+            # Was auf den alten Begriff zeigte, zeigt jetzt auf denselben
+            # neuen - sonst entstünde eine Kette, die bei jeder Suche
+            # entlanggelaufen werden müsste.
+            self.verbindung.execute(
+                f"UPDATE {tabelle} SET haupt_id = ? WHERE haupt_id = ?",  # noqa: S608
+                (auf, von),
+            )
+            return zeiger.rowcount or 0
+
+    def alle_tags(self) -> list[sqlite3.Row]:
+        """Alle Hauptformen mit ihrer Häufigkeit – Grundlage fürs Aufräumen.
+
+        Aliasse bleiben draußen: Sie sind schon zusammengelegt, und sie
+        erneut zur Prüfung zu schicken würde Vorschläge erzeugen, die
+        nichts bewirken.
+        """
+        return list(
+            self.verbindung.execute(
+                "SELECT t.id, t.de, t.en, COUNT(bt.bild_id) AS anzahl "
+                "FROM tag t LEFT JOIN bild_tag bt ON bt.tag_id = t.id "
+                "WHERE t.haupt_id IS NULL "
+                "GROUP BY t.id ORDER BY anzahl DESC, t.de"
+            )
         )
 
     def verschlagwortung_schreiben(
@@ -544,8 +598,16 @@ class Kartei:
                 "   OR k.de LIKE ? OR k.en LIKE ? "
                 "   OR b.beschreibung_de LIKE ? OR b.beschreibung_en LIKE ? "
                 "   OR b.text_im_bild LIKE ? "
+                # Zusammengelegte Begriffe bleiben auffindbar: Wer nach
+                # »gebirge« sucht, findet die Bilder, die inzwischen
+                # unter »berg« stehen. Ohne das wäre jede Zusammenlegung
+                # ein stiller Verlust an Suchwörtern.
+                "   OR EXISTS (SELECT 1 FROM tag a WHERE a.haupt_id = t.id "
+                "              AND (a.de LIKE ? OR a.en LIKE ?)) "
+                "   OR EXISTS (SELECT 1 FROM kategorie a WHERE a.haupt_id = k.id "
+                "              AND (a.de LIKE ? OR a.en LIKE ?)) "
                 "ORDER BY b.id DESC LIMIT ?",
-                (muster, muster, muster, muster, muster, muster, muster, grenze),
+                (muster,) * 11 + (grenze,),
             )
         )
 

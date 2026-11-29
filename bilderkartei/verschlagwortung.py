@@ -577,3 +577,175 @@ def _client_bauen() -> Any:
             "einen eigenen Schlüssel für die Bilderkennung.\n\n"
             f"Grund: {fehler}"
         ) from fehler
+
+
+# -- Schlagwörter aufräumen ------------------------------------------------
+#
+# Wenn Claude die Begriffe frei wählt, entstehen über tausende Bilder
+# hinweg Varianten desselben Gedankens: »berg«, »gebirge«, »bergkette«.
+# Jede für sich richtig, zusammen eine Suche, die nur die Hälfte findet.
+#
+# **Dieser Durchgang kostet fast nichts.** Er schickt nur die Wortliste,
+# keine Bilder – bei tausend Schlagwörtern sind das ein paar tausend
+# Token statt mehrerer Millionen.
+#
+# **Vorgeschlagen, nicht ausgeführt.** Was zusammengelegt wird, entscheidet
+# der Anwender. Eine automatische Zusammenlegung, die daneben greift,
+# nimmt ihm ein Suchwort weg, ohne dass er davon erfährt.
+
+#: So viele Schlagwörter gehen in einen Durchgang. Darüber hinaus wird
+#: geteilt – eine sehr lange Liste verwässert die Aufmerksamkeit des
+#: Modells, und die Vorschläge werden schlechter statt mehr.
+AUFRAEUM_GROESSE = 300
+
+AUFRAEUM_SYSTEM = (
+    "Du räumst die Schlagwortliste eines privaten Bildarchivs auf.\n\n"
+    "Suche Begriffe, die **dasselbe** meinen und deshalb zusammengehören – "
+    "Einzahl und Mehrzahl, Synonyme, verschiedene Schreibweisen, "
+    "zusammengesetzte Wörter mit gleicher Bedeutung.\n\n"
+    "Lege **nichts** zusammen, was nur verwandt ist. »hund« und »katze« "
+    "sind beide Tiere und bleiben getrennt. »berg« und »tal« gehören zur "
+    "selben Landschaft und bleiben getrennt. »baum« und »baumrinde« "
+    "bezeichnen Verschiedenes – ein ganzer Baum ist nicht dasselbe wie "
+    "seine Rinde.\n\n"
+    "Im Zweifel nicht zusammenlegen. Ein zu Unrecht zusammengelegtes "
+    "Schlagwort nimmt dem Anwender ein Suchwort weg.\n\n"
+    "Als Hauptform wähle den Begriff, den jemand beim Suchen am ehesten "
+    "eintippen würde – meist der kürzere und gebräuchlichere."
+)
+
+AUFRAEUM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "gruppen": {
+            "type": "array",
+            "description": "Nur Begriffe, die wirklich dasselbe meinen.",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "hauptform": {"type": "string"},
+                    "varianten": {
+                        "type": "array",
+                        "description": "Begriffe, die in der Hauptform aufgehen.",
+                        "items": {"type": "string"},
+                    },
+                    "grund": {
+                        "type": "string",
+                        "description": "In wenigen Worten, warum das dasselbe ist.",
+                    },
+                },
+                "required": ["hauptform", "varianten", "grund"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["gruppen"],
+    "additionalProperties": False,
+}
+
+
+@dataclass(frozen=True)
+class Gruppe:
+    """Ein Vorschlag: Diese Begriffe meinen dasselbe."""
+
+    hauptform: str
+    varianten: tuple[str, ...]
+    grund: str
+
+    def als_satz(self) -> str:
+        return f"{', '.join(self.varianten)} → {self.hauptform}"
+
+
+def aufraeum_anfrage(woerter: list[str], modell: str = MODELL) -> dict[str, Any]:
+    """Die Anfrage für einen Aufräumdurchgang."""
+    liste = "\n".join(f"- {w}" for w in woerter)
+    return {
+        "model": modell,
+        "max_tokens": 4000,
+        "system": AUFRAEUM_SYSTEM,
+        "output_config": {"format": {"type": "json_schema", "schema": AUFRAEUM_SCHEMA}},
+        "messages": [
+            {
+                "role": "user",
+                "content": f"Welche dieser Schlagwörter meinen dasselbe?\n\n{liste}",
+            }
+        ],
+    }
+
+
+def gruppen_auspacken(text: str, bekannt: set[str]) -> list[Gruppe]:
+    """Die Antwort prüfen und in Gruppen verwandeln.
+
+    `bekannt` ist die Liste der Begriffe, die wirklich in der Kartei
+    stehen. Alles andere wird verworfen: Ein Modell, das eine Hauptform
+    erfindet, die es nicht gibt, würde sonst ein neues Schlagwort
+    anlegen – und das Aufräumen machte die Liste länger statt kürzer.
+    """
+    try:
+        inhalt = json.loads(text)
+    except json.JSONDecodeError as fehler:
+        raise VerschlagwortungFehlgeschlagen(
+            f"Die Antwort war kein gültiges JSON: {fehler}"
+        ) from fehler
+
+    gruppen: list[Gruppe] = []
+    for roh in inhalt.get("gruppen", []) if isinstance(inhalt, dict) else []:
+        if not isinstance(roh, dict):
+            continue
+        haupt = str(roh.get("hauptform", "")).strip().casefold()
+        if haupt not in bekannt:
+            continue
+        varianten = tuple(
+            v
+            for v in (
+                str(x).strip().casefold() for x in roh.get("varianten", []) or []
+            )
+            if v in bekannt and v != haupt
+        )
+        if not varianten:
+            continue
+        gruppen.append(
+            Gruppe(haupt, varianten, str(roh.get("grund", "")).strip())
+        )
+    return gruppen
+
+
+class Aufraeumer:
+    """Fragt nach, welche Schlagwörter dasselbe meinen."""
+
+    def __init__(self, client: Any = None, modell: str = MODELL) -> None:
+        self.client = client if client is not None else _client_bauen()
+        self.modell = modell
+        self.eingabe_token = 0
+        self.ausgabe_token = 0
+
+    def vorschlagen(self, woerter: list[str]) -> list[Gruppe]:
+        """Für eine Wortliste Zusammenlegungen vorschlagen.
+
+        Lange Listen werden geteilt. Dass dabei eine Variante im einen
+        und ihre Hauptform im anderen Teil landen kann, ist in Kauf
+        genommen: Die Liste ist nach Häufigkeit sortiert, und verwandte
+        Begriffe liegen dort meist beieinander. Beim nächsten Durchgang
+        trifft es den Rest.
+        """
+        bekannt = {w.strip().casefold() for w in woerter}
+        alle: list[Gruppe] = []
+        for anfang in range(0, len(woerter), AUFRAEUM_GROESSE):
+            teil = woerter[anfang : anfang + AUFRAEUM_GROESSE]
+            try:
+                antwort = self.client.messages.create(
+                    **aufraeum_anfrage(teil, self.modell)
+                )
+            except Exception as fehler:  # noqa: BLE001
+                raise VerschlagwortungFehlgeschlagen(
+                    f"Das Aufräumen ist gescheitert: {fehler}"
+                ) from fehler
+            verbrauch = getattr(antwort, "usage", None)
+            self.eingabe_token += getattr(verbrauch, "input_tokens", 0) or 0
+            self.ausgabe_token += getattr(verbrauch, "output_tokens", 0) or 0
+            alle.extend(gruppen_auspacken(_text_aus_antwort(antwort), bekannt))
+        return alle
+
+    def kosten_bisher(self) -> float:
+        ein, aus = PREISE.get(self.modell, PREISE[MODELL])
+        return (self.eingabe_token * ein + self.ausgabe_token * aus) / 1_000_000

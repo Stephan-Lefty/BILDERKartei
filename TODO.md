@@ -47,7 +47,5 @@ Offene Punkte für BILDERKartei. Erledigtes wandert ins
 - Tags in die Bilddateien schreiben (XMP/IPTC), damit Digikam und
   Shotwell sie mitlesen. Bewusst nicht im ersten Wurf: Die Kartei ist
   die Wahrheit, und in RAW-Dateien wird nicht geschrieben.
-- Zusammenlegen ähnlicher Tags als eigener, billiger Durchgang ohne
-  Bilder.
 - Dubletten – überschneidet sich mit PUTZKolonne, erst klären, wo es
   hingehört.

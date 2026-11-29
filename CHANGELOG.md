@@ -15,6 +15,11 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
   Programm: Seine Kennung steht in der Kartei, und beim nächsten Start
   wird nachgesehen statt neu eingereicht. Eingereichte Bilder gelten
   nicht mehr als offen, damit sie nicht ein zweites Mal bezahlt werden.
+- **Schlagwörter aufräumen**: Ein Durchgang ohne Bilder sucht Begriffe,
+  die dasselbe meinen (»berg«, »gebirge«, »bergkette«), und legt sie auf
+  Bestätigung zusammen – Haken für Haken, nicht automatisch. Kostet
+  einen Bruchteil eines Bilddurchgangs, weil nur die Wortliste
+  verschickt wird.
 - **Großansicht** in einem eigenen Fenster – die begründete Ausnahme
   von »ein Fenster«: Ein Detailblick ist kein Arbeitsschritt, sondern
   ein Danebenhalten, und soll neben dem Hauptfenster stehen bleiben
@@ -46,6 +51,15 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Behoben
 
+- **`zusammenlegen` legte nichts zusammen, was schon da war.** Die
+  Funktion setzte nur die Hauptform für *künftige* Verschlagwortungen;
+  bestehende Bilder blieben am alten Begriff hängen, und die Suche nach
+  der Hauptform fand sie nicht. Bei einem bereits verschlagworteten
+  Archiv – also im eigentlichen Anwendungsfall – bewirkte sie nichts.
+  Die Tests prüften in der umgekehrten Reihenfolge und waren grün.
+- **Zusammengelegte Begriffe blieben nicht auffindbar.** Der Docstring
+  versprach es, die Suche konnte es nicht. Jetzt findet »gebirge« die
+  Bilder, die unter »berg« stehen.
 - **`HOECHSTE_KANTE` galt auch für den Bildschirm.** Die Grenze sagt,
   was die Bilderkennung annimmt; auf die Anzeige hat sie keinen Bezug.
   Die Großansicht forderte 2400 Punkte an und bekam 1568 – eine

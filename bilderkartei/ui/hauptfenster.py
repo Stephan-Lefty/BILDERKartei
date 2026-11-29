@@ -162,6 +162,14 @@ class Hauptfenster(QMainWindow):
         self.tat_abbrechen.setVisible(False)
         leiste.addAction(self.tat_abbrechen)
 
+        self.tat_aufraeumen = QAction("Schlagwörter aufräumen …", self)
+        self.tat_aufraeumen.setToolTip(
+            "Begriffe finden, die dasselbe meinen – »berg« und »gebirge«. "
+            "Kostet fast nichts, weil keine Bilder geschickt werden."
+        )
+        self.tat_aufraeumen.triggered.connect(self._aufraeumen)
+        leiste.addAction(self.tat_aufraeumen)
+
         leiste.addSeparator()
 
         self.tat_programm = QAction("Bildbearbeitung wählen …", self)
@@ -474,6 +482,7 @@ class Hauptfenster(QMainWindow):
         self.tat_ordner.setEnabled(not laeuft)
         self.tat_erneut.setEnabled(not laeuft)
         self.tat_beschriften.setEnabled(not laeuft)
+        self.tat_aufraeumen.setEnabled(not laeuft)
 
     @Slot()
     def _abbrechen(self) -> None:
@@ -915,6 +924,72 @@ class Hauptfenster(QMainWindow):
                 "werden. Sie bleiben offen und kommen beim nächsten Lauf "
                 "erneut an die Reihe.\n\n" + "\n".join(bilanz.gruende[:10]),
             )
+
+    # -- Schlagwörter aufräumen --------------------------------------------
+
+    @Slot()
+    def _aufraeumen(self) -> None:
+        from .. import verschlagwortung
+        from .aufraeumen import Sucher
+
+        tags = self.kartei.alle_tags()
+        if len(tags) < 5:
+            QMessageBox.information(
+                self,
+                "Noch zu wenig",
+                "Zum Aufräumen braucht es ein paar Schlagwörter mehr. "
+                "Verschlagworten Sie zuerst einige Bilder.",
+            )
+            return
+        try:
+            werk = verschlagwortung.Aufraeumer(modell=verschlagwortung.MODELL)
+        except verschlagwortung.VerschlagwortungFehlgeschlagen as fehler:
+            QMessageBox.warning(self, "Aufräumen nicht möglich", str(fehler))
+            return
+
+        self._haeufigkeit = {z["de"]: z["anzahl"] for z in tags}
+        self._arbeit_anzeigen(True)
+        self.statusBar().showMessage(
+            f"{len(tags)} Schlagwörter werden durchgesehen …"
+        )
+        self.sucher = Sucher(werk, [z["de"] for z in tags], self)
+        self.sucher.fertig.connect(self._vorschlaege_da)
+        self.sucher.gescheitert.connect(self._lesen_gescheitert)
+        self.sucher.start()
+
+    @Slot(object)
+    def _vorschlaege_da(self, gruppen) -> None:
+        from .aufraeumen import Aufraeumdialog
+
+        self._arbeit_anzeigen(False)
+        if not gruppen:
+            QMessageBox.information(
+                self,
+                "Nichts zusammenzulegen",
+                "Es wurden keine Schlagwörter gefunden, die dasselbe meinen. "
+                "Ihre Liste ist schon aufgeräumt.",
+            )
+            return
+
+        dialog = Aufraeumdialog(gruppen, self._haeufigkeit, self)
+        if not dialog.exec():
+            self.statusBar().showMessage("Nichts verändert.", 5000)
+            return
+
+        gewaehlt = dialog.gewaehlt()
+        umgehaengt = 0
+        for gruppe in gewaehlt:
+            for variante in gruppe.varianten:
+                umgehaengt += self.kartei.zusammenlegen(
+                    "tag", variante, gruppe.hauptform
+                )
+        self.statusBar().showMessage(
+            f"{len(gewaehlt)} Zusammenlegungen, {umgehaengt} Zuordnungen "
+            "umgehängt. Die alten Begriffe bleiben auffindbar.",
+            15000,
+        )
+        self._schlagwoerter_laden()
+        self._suchen()
 
     # -- Zumachen ----------------------------------------------------------
 

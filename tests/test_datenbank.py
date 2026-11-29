@@ -330,3 +330,89 @@ class StapelTest(unittest.TestCase):
             # Und die alten Inhalte sind noch da.
             self.assertEqual(kartei.zahlen().bilder, 1)
             self.assertEqual(len(kartei.offene_bilder()), 1)
+
+
+class ZusammenlegenTest(unittest.TestCase):
+    """Der Fall, für den es die Funktion gibt: ein fertiges Archiv.
+
+    Im ersten Entwurf wirkte `zusammenlegen` nur auf **künftige**
+    Verschlagwortungen – bei einem Archiv, das längst beschrieben ist,
+    also gar nicht. Die Tests prüften damals in der falschen Reihenfolge
+    (erst legen, dann verschlagworten) und waren grün.
+    """
+
+    def setUp(self) -> None:
+        self.arbeit = Path(tempfile.mkdtemp(prefix="bk-test-"))
+        self.kartei = datenbank.Kartei.oeffnen(self.arbeit / "kartei.sqlite")
+
+    def tearDown(self) -> None:
+        self.kartei.schliessen()
+        shutil.rmtree(self.arbeit, ignore_errors=True)
+
+    def _bild(self, nummer: int, tags: list[tuple[str, str]]) -> int:
+        bild_id, _ = self.kartei.fundort_merken(
+            befund(f"/a/{nummer}.jpg", nummer, f"h{nummer}")
+        )
+        self.kartei.verschlagwortung_schreiben(bild_id, ("natur", "nature"), tags)
+        return bild_id
+
+    def test_bestehende_zuordnung_wandert_mit(self):
+        bild = self._bild(1, [("gebirge", "mountains")])
+        umgehaengt = self.kartei.zusammenlegen("tag", "gebirge", "berg")
+        self.assertEqual(umgehaengt, 1)
+        self.assertEqual([de for de, _ in self.kartei.tags_von(bild)], ["berg"])
+
+    def test_suche_findet_unter_der_hauptform(self):
+        self._bild(1, [("gebirge", "mountains")])
+        self.assertEqual(len(self.kartei.suchen("berg")), 0)
+        self.kartei.zusammenlegen("tag", "gebirge", "berg")
+        self.assertEqual(len(self.kartei.suchen("berg")), 1)
+
+    def test_der_alte_begriff_bleibt_auffindbar(self):
+        """Sonst wäre jede Zusammenlegung ein stiller Verlust an Suchwörtern."""
+        self._bild(1, [("gebirge", "mountains")])
+        self.kartei.zusammenlegen("tag", "gebirge", "berg")
+        self.assertEqual(len(self.kartei.suchen("gebirge")), 1)
+        self.assertEqual(len(self.kartei.suchen("mountains")), 1)
+
+    def test_ein_bild_mit_beiden_begriffen_bekommt_keinen_doppelten(self):
+        bild = self._bild(1, [("berg", "mountain"), ("gebirge", "mountains")])
+        self.kartei.zusammenlegen("tag", "gebirge", "berg")
+        self.assertEqual(len(self.kartei.tags_von(bild)), 1)
+
+    def test_kette_wird_aufgeloest(self):
+        """c→b und dann b→a: c muss danach auf a zeigen, nicht auf b."""
+        self._bild(1, [("c", "c")])
+        self.kartei.zusammenlegen("tag", "c", "b")
+        self.kartei.zusammenlegen("tag", "b", "a")
+        self._bild(2, [("c", "c")])
+        self.assertEqual([de for de, _ in self.kartei.tags_von(2)], ["a"])
+
+    def test_alle_tags_nennt_nur_hauptformen(self):
+        self._bild(1, [("gebirge", "mountains"), ("schnee", "snow")])
+        self.kartei.zusammenlegen("tag", "gebirge", "berg")
+        namen = [z["de"] for z in self.kartei.alle_tags()]
+        self.assertIn("berg", namen)
+        self.assertIn("schnee", namen)
+        self.assertNotIn("gebirge", namen)
+
+    def test_alle_tags_zaehlt_richtig(self):
+        self._bild(1, [("berg", "mountain")])
+        self._bild(2, [("berg", "mountain")])
+        self._bild(3, [("see", "lake")])
+        zahlen = {z["de"]: z["anzahl"] for z in self.kartei.alle_tags()}
+        self.assertEqual(zahlen["berg"], 2)
+        self.assertEqual(zahlen["see"], 1)
+
+    def test_auf_sich_selbst_legen_tut_nichts(self):
+        self._bild(1, [("berg", "mountain")])
+        self.assertEqual(self.kartei.zusammenlegen("tag", "berg", "berg"), 0)
+        self.assertEqual(len(self.kartei.tags_von(1)), 1)
+
+    def test_kategorien_lassen_sich_ebenso_zusammenlegen(self):
+        bild_id, _ = self.kartei.fundort_merken(befund("/a/1.jpg"))
+        self.kartei.verschlagwortung_schreiben(
+            bild_id, ("landschaften", "landscapes"), [("x", "x")]
+        )
+        self.kartei.zusammenlegen("kategorie", "landschaften", "landschaft")
+        self.assertEqual(len(self.kartei.suchen("landschaft")), 1)

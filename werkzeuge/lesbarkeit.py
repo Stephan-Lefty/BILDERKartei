@@ -72,7 +72,9 @@ def _bauplaene(kartei_datei: Path):
     vollständig ist.
     """
     from bilderkartei import bildbearbeitung
+    from bilderkartei.ui.aufraeumen import Aufraeumdialog
     from bilderkartei.ui.grossansicht import Grossansicht
+    from bilderkartei.verschlagwortung import Gruppe
     from bilderkartei.ui.hauptfenster import Hauptfenster
     from bilderkartei.ui.programmwahl import ProgrammWahl
 
@@ -81,6 +83,13 @@ def _bauplaene(kartei_datei: Path):
         "ProgrammWahl (leer)": lambda: ProgrammWahl(bildbearbeitung.Wahl()),
         "ProgrammWahl (gefüllt)": lambda: ProgrammWahl(bildbearbeitung.vorschlag()),
         "Grossansicht": Grossansicht,
+        "Aufraeumdialog": lambda: Aufraeumdialog(
+            [
+                Gruppe("berg", ("gebirge", "bergkette"), "dasselbe Motiv"),
+                Gruppe("baum", ("baeume",), "Einzahl und Mehrzahl"),
+            ],
+            {"gebirge": 12, "bergkette": 3, "baeume": 40},
+        ),
     }
 
 
