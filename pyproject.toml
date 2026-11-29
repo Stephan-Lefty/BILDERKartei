@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bilderkartei"
+version = "0.1.0"
+description = "Fotos verschlagworten und wiederfinden, ohne eine einzige Datei anzufassen"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Stephan Rösner" }]
+keywords = ["photos", "tagging", "raw", "exif", "image-search"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: End Users/Desktop",
+    "Natural Language :: German",
+    "Natural Language :: English",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Graphics",
+]
+
+# Pillow allein reicht für den Kern. PySide6 steht unter dependencies und
+# nicht unter einem Zusatz: Ohne Oberfläche gibt es kein Programm, und ein
+# grafischer Paketinstaller zieht Empfehlungen nicht mit. Genau daran ist
+# MailBurg bei einem Anwender gescheitert.
+dependencies = [
+    "Pillow>=10",
+    "PySide6>=6.5",
+]
+
+[project.optional-dependencies]
+# Nur für das Verschlagworten. Wer die Kartei bloß durchsucht, braucht es
+# nicht – und wer es nicht hat, bekommt beim Klick eine Meldung mit dem
+# Befehl zum Nachrüsten statt eines Absturzes.
+bilderkennung = ["anthropic>=0.40"]
+
+[project.urls]
+Quelltext = "https://github.com/Stephan-Lefty/BILDERKartei"
+
+[project.gui-scripts]
+bilderkartei = "bilderkartei.ui.app:main"
+
+[tool.setuptools.packages.find]
+include = ["bilderkartei*"]
+
+# Die Bilder gehören ins Paket. »pip install« nimmt nur mit, was hier
+# steht; auf einem Rechner mit Quelltext fällt ein fehlendes Symbol nie
+# auf, weil es im Repository gefunden wird – beim Anwender kommt dann
+# nichts an.
+[tool.setuptools.package-data]
+bilderkartei = ["../assets/icons/*.png", "../assets/*.ico"]

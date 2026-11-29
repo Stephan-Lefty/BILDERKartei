@@ -1,0 +1,408 @@
+"""Bilder von Claude ansehen und beschreiben lassen.
+
+Das Herzstück – und die einzige Stelle, an der BILDERKartei Geld kostet.
+Daraus folgen die Festlegungen hier:
+
+**Was es kostet, steht vorher fest.** `kosten_schaetzen()` rechnet vor
+dem ersten Aufruf aus, womit zu rechnen ist. Niemand soll einen Lauf
+über zehntausend Bilder starten und die Zahl hinterher auf einer
+Abrechnung finden.
+
+**Das Schema erzwingt die Form der Antwort.** Mit `output_config` bekommt
+man kein Fließtext-JSON, das man hoffnungsvoll zerlegt, sondern eine
+Struktur, die der Dienst einhält. Ein Tag ist immer ein Paar aus
+deutscher und englischer Form – einsprachige Einträge können gar nicht
+entstehen.
+
+**Kein Pydantic, sondern ein JSON-Schema von Hand.** Zwei Gründe: Der
+Stapelweg kennt `messages.parse()` nicht und bräuchte ohnehin ein
+Schema, und so hat das Modul eine Abhängigkeit weniger. Zwei Wege, die
+dieselbe Struktur verschieden beschreiben, laufen früher oder später
+auseinander.
+
+**`anthropic` wird erst beim Aufruf geladen.** Das Modul muss sich
+importieren lassen, ohne dass die Bibliothek installiert ist – sonst
+scheitern Tests und Oberfläche an einer Abhängigkeit, die nur für einen
+einzigen Knopf gebraucht wird.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+from .vorschau import Vorschau
+
+#: Das Modell. Opus 4.8 liefert die beste Beschreibung; `claude-haiku-4-5`
+#: kostet ein Fünftel pro Token und reicht für reines Verschlagworten
+#: vermutlich aus. Das ist eine Kostenentscheidung des Anwenders, keine
+#: technische - umgestellt wird sie hier oder über `Verschlagworter`.
+MODELL = "claude-opus-4-8"
+
+#: Preise je Million Token, Stand 2026-11-29. Sie ändern sich; wer sie
+#: anpasst, setzt auch das Datum neu. Eine Schätzung mit alten Preisen
+#: ist schlimmer als keine - sie sieht aus wie eine Auskunft.
+PREISE = {
+    "claude-opus-4-8": (5.00, 25.00),
+    "claude-sonnet-5": (3.00, 15.00),
+    "claude-haiku-4-5": (1.00, 5.00),
+}
+PREISE_STAND = "2026-11-29"
+
+#: Der Stapelweg kostet die Hälfte.
+STAPEL_ANTEIL = 0.5
+
+#: So viele Token braucht die Antwort höchstens. Großzügig: Eine
+#: abgeschnittene Antwort ist verlorenes Geld, denn sie lässt sich nicht
+#: verwerten und der Durchgang muss wiederholt werden.
+ANTWORT_TOKEN = 1500
+
+#: Was ein Bild an Eingabe kostet, ohne das Bild selbst: Systemprompt,
+#: Schema und Anweisung. Gemessen an der Länge der Texte unten, mit
+#: Aufschlag - eine zu niedrige Schätzung ist die unangenehmere.
+GRUNDTOKEN = 700
+
+SYSTEM = (
+    "Du verschlagwortest Fotos für ein privates Bildarchiv. Der Anwender "
+    "sucht seine Bilder später über diese Schlagwörter wieder.\n\n"
+    "Gib zu jedem Bild an, was tatsächlich zu sehen ist – nicht, was es "
+    "bedeuten könnte. Beschreibe keine Stimmungen und keine Vermutungen "
+    "über Anlass oder Personen.\n\n"
+    "Die Schlagwörter gehen vom Allgemeinen zum Besonderen: erst die Art "
+    "der Aufnahme, dann die Hauptmotive, dann Einzelheiten. Jedes "
+    "Schlagwort in Kleinschreibung und Einzahl, deutsch und englisch als "
+    "Paar. Verwende gebräuchliche Wörter, wie sie jemand beim Suchen "
+    "eintippen würde.\n\n"
+    "Wenn Text im Bild steht und lesbar ist, gib ihn wörtlich wieder."
+)
+
+ANWEISUNG = "Verschlagworte dieses Bild."
+
+#: Die Struktur der Antwort. `additionalProperties: false` ist Pflicht,
+#: sonst lehnt die Schnittstelle das Schema ab.
+SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "kategorie": {
+            "type": "object",
+            "description": "Eine übergeordnete Einordnung, frei gewählt.",
+            "properties": {
+                "de": {"type": "string"},
+                "en": {"type": "string"},
+            },
+            "required": ["de", "en"],
+            "additionalProperties": False,
+        },
+        "tags": {
+            "type": "array",
+            "description": "Fünf bis zwölf Schlagwörter, vom Allgemeinen zum Besonderen.",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "de": {"type": "string"},
+                    "en": {"type": "string"},
+                },
+                "required": ["de", "en"],
+                "additionalProperties": False,
+            },
+        },
+        "beschreibung_de": {
+            "type": "string",
+            "description": "Ein bis zwei Sätze auf Deutsch.",
+        },
+        "beschreibung_en": {
+            "type": "string",
+            "description": "Dasselbe auf Englisch.",
+        },
+        "enthaelt_personen": {
+            "type": "boolean",
+            "description": "Ob erkennbare Personen zu sehen sind.",
+        },
+        "text_im_bild": {
+            "type": ["string", "null"],
+            "description": "Lesbarer Text im Bild, sonst null.",
+        },
+    },
+    "required": [
+        "kategorie",
+        "tags",
+        "beschreibung_de",
+        "beschreibung_en",
+        "enthaelt_personen",
+        "text_im_bild",
+    ],
+    "additionalProperties": False,
+}
+
+
+class VerschlagwortungFehlgeschlagen(RuntimeError):
+    """Ein Bild ließ sich nicht verschlagworten – mit Grund im Text."""
+
+
+@dataclass(frozen=True)
+class Ergebnis:
+    """Was zu einem Bild zurückkam, geprüft und ausgepackt."""
+
+    kategorie: tuple[str, str]
+    tags: list[tuple[str, str]]
+    beschreibung_de: str
+    beschreibung_en: str
+    enthaelt_personen: bool | None
+    text_im_bild: str | None
+    modell: str
+    eingabe_token: int = 0
+    ausgabe_token: int = 0
+
+    def kosten(self, stapel: bool = False) -> float:
+        """Was dieses eine Bild gekostet hat, in Euro-Cent-Genauigkeit."""
+        ein, aus = PREISE.get(self.modell, PREISE[MODELL])
+        betrag = (self.eingabe_token * ein + self.ausgabe_token * aus) / 1_000_000
+        return betrag * (STAPEL_ANTEIL if stapel else 1.0)
+
+
+@dataclass(frozen=True)
+class Schaetzung:
+    """Womit bei einem Lauf zu rechnen ist."""
+
+    bilder: int
+    token_je_bild: int
+    modell: str
+    stapel: bool
+    dollar: float
+    stand: str = PREISE_STAND
+
+    def als_satz(self) -> str:
+        """Ein Satz, den jemand versteht, der keine Token kennt.
+
+        Die Zahl wird nach oben gerundet und als »etwa« ausgewiesen: Eine
+        Schätzung, die genauer aussieht, als sie ist, wird als Zusage
+        gelesen.
+        """
+        if self.bilder == 0:
+            return "Es ist nichts zu verschlagworten."
+        weg = " über die Stapelverarbeitung" if self.stapel else ""
+        if self.dollar < 0.01:
+            betrag = "unter 1 Cent"
+        elif self.dollar < 1:
+            betrag = f"etwa {self.dollar * 100:.0f} Cent"
+        else:
+            betrag = f"etwa {self.dollar:.2f} US-Dollar"
+        return (
+            f"{self.bilder} Bilder verschlagworten{weg} kostet {betrag} "
+            f"(Preisstand {self.stand})."
+        )
+
+
+def kosten_schaetzen(
+    bilder: int,
+    token_je_bild: int,
+    modell: str = MODELL,
+    stapel: bool = False,
+) -> Schaetzung:
+    """Vorab ausrechnen, was ein Lauf kostet.
+
+    `token_je_bild` kommt aus `vorschau.geschaetzte_token()`; dazu
+    kommen Systemprompt und Schema. Die Antwortlänge wird mit der
+    Hälfte des Höchstwerts angesetzt - volle 1500 Token braucht eine
+    Verschlagwortung praktisch nie.
+    """
+    ein_preis, aus_preis = PREISE.get(modell, PREISE[MODELL])
+    ein = (token_je_bild + GRUNDTOKEN) * bilder
+    aus = (ANTWORT_TOKEN // 2) * bilder
+    dollar = (ein * ein_preis + aus * aus_preis) / 1_000_000
+    if stapel:
+        dollar *= STAPEL_ANTEIL
+    return Schaetzung(bilder, token_je_bild, modell, stapel, dollar)
+
+
+def _bildblock(vorschau: Vorschau) -> dict[str, Any]:
+    return {
+        "type": "image",
+        "source": {
+            "type": "base64",
+            "media_type": vorschau.medientyp,
+            "data": base64.standard_b64encode(vorschau.daten).decode("ascii"),
+        },
+    }
+
+
+def anfrage_bauen(vorschau: Vorschau, modell: str = MODELL) -> dict[str, Any]:
+    """Die Anfrage, die an die Schnittstelle geht.
+
+    Eigene Funktion, weil Einzelabfrage und Stapel dieselbe brauchen.
+    Zwei Stellen, die denselben Aufbau verschieden zusammensetzen, laufen
+    auseinander - und dann liefert der Stapel andere Ergebnisse als die
+    Einzelabfrage, ohne dass jemand weiß, warum.
+    """
+    return {
+        "model": modell,
+        "max_tokens": ANTWORT_TOKEN,
+        "system": SYSTEM,
+        "output_config": {"format": {"type": "json_schema", "schema": SCHEMA}},
+        "messages": [
+            {
+                "role": "user",
+                "content": [_bildblock(vorschau), {"type": "text", "text": ANWEISUNG}],
+            }
+        ],
+    }
+
+
+def _paare(roh: Any) -> list[tuple[str, str]]:
+    """Tagpaare aus der Antwort holen, Unvollständiges weglassen."""
+    paare: list[tuple[str, str]] = []
+    if not isinstance(roh, list):
+        return paare
+    for eintrag in roh:
+        if not isinstance(eintrag, dict):
+            continue
+        de = str(eintrag.get("de", "")).strip()
+        en = str(eintrag.get("en", "")).strip()
+        # Beide Sprachen oder gar nicht: Ein halbes Paar wäre ein Tag,
+        # das sich in der anderen Sprache nicht finden lässt - und genau
+        # das ist der Zweck der Paare.
+        if de and en:
+            paare.append((de, en))
+    return paare
+
+
+def antwort_auspacken(text: str, modell: str = MODELL) -> Ergebnis:
+    """Den JSON-Text der Antwort in ein `Ergebnis` verwandeln.
+
+    Getrennt vom Aufruf, damit der Stapelweg dieselbe Prüfung benutzt -
+    und damit sich das Auspacken ohne Netz testen lässt.
+    """
+    try:
+        inhalt = json.loads(text)
+    except json.JSONDecodeError as fehler:
+        raise VerschlagwortungFehlgeschlagen(
+            f"Die Antwort war kein gültiges JSON: {fehler}"
+        ) from fehler
+    if not isinstance(inhalt, dict):
+        raise VerschlagwortungFehlgeschlagen("Die Antwort war kein Objekt.")
+
+    kategorie_roh = inhalt.get("kategorie")
+    kategorie = ("", "")
+    if isinstance(kategorie_roh, dict):
+        kategorie = (
+            str(kategorie_roh.get("de", "")).strip(),
+            str(kategorie_roh.get("en", "")).strip(),
+        )
+    if not kategorie[0]:
+        raise VerschlagwortungFehlgeschlagen("In der Antwort fehlt die Kategorie.")
+
+    tags = _paare(inhalt.get("tags"))
+    if not tags:
+        raise VerschlagwortungFehlgeschlagen("In der Antwort fehlen die Schlagwörter.")
+
+    text_im_bild = inhalt.get("text_im_bild")
+    personen = inhalt.get("enthaelt_personen")
+
+    return Ergebnis(
+        kategorie=kategorie,
+        tags=tags,
+        beschreibung_de=str(inhalt.get("beschreibung_de", "")).strip(),
+        beschreibung_en=str(inhalt.get("beschreibung_en", "")).strip(),
+        enthaelt_personen=personen if isinstance(personen, bool) else None,
+        text_im_bild=str(text_im_bild).strip() if text_im_bild else None,
+        modell=modell,
+    )
+
+
+def _text_aus_antwort(antwort: Any) -> str:
+    """Den ersten Textblock aus einer Antwort holen.
+
+    Nicht `content[0].text`: Steht ein Denkblock davor, greift das ins
+    Leere. Gesucht wird der erste Block, der wirklich Text ist.
+    """
+    for block in getattr(antwort, "content", []):
+        if getattr(block, "type", None) == "text":
+            return block.text
+    raise VerschlagwortungFehlgeschlagen(
+        "Die Antwort enthielt keinen Text. "
+        f"Grund laut Schnittstelle: {getattr(antwort, 'stop_reason', 'unbekannt')}"
+    )
+
+
+@dataclass
+class Verschlagworter:
+    """Der Weg zur Schnittstelle.
+
+    `client` wird von außen gereicht, damit die Tests einen nachgestellten
+    Dienst einsetzen können, ohne dass das Modul davon weiß.
+    """
+
+    client: Any = None
+    modell: str = MODELL
+    #: Summe der verbrauchten Token, für die Anzeige nach dem Lauf.
+    eingabe_token: int = field(default=0, init=False)
+    ausgabe_token: int = field(default=0, init=False)
+
+    def __post_init__(self) -> None:
+        if self.client is None:
+            self.client = _client_bauen()
+
+    def einzeln(self, vorschau: Vorschau) -> Ergebnis:
+        """Ein Bild verschlagworten.
+
+        Für laufend hinzukommende Bilder. Für einen Erstlauf über ein
+        ganzes Archiv ist der Stapelweg richtig - er kostet die Hälfte.
+        """
+        anfrage = anfrage_bauen(vorschau, self.modell)
+        try:
+            antwort = self.client.messages.create(**anfrage)
+        except Exception as fehler:  # noqa: BLE001 – die Bibliothek wirft Eigenes
+            raise VerschlagwortungFehlgeschlagen(
+                f"Die Bilderkennung antwortete nicht: {fehler}"
+            ) from fehler
+
+        if getattr(antwort, "stop_reason", None) == "refusal":
+            raise VerschlagwortungFehlgeschlagen(
+                "Die Bilderkennung hat dieses Bild abgelehnt."
+            )
+
+        verbrauch = getattr(antwort, "usage", None)
+        ein = getattr(verbrauch, "input_tokens", 0) or 0
+        aus = getattr(verbrauch, "output_tokens", 0) or 0
+        self.eingabe_token += ein
+        self.ausgabe_token += aus
+
+        ergebnis = antwort_auspacken(_text_aus_antwort(antwort), self.modell)
+        return Ergebnis(
+            **{
+                **ergebnis.__dict__,
+                "eingabe_token": ein,
+                "ausgabe_token": aus,
+            }
+        )
+
+    def kosten_bisher(self) -> float:
+        ein, aus = PREISE.get(self.modell, PREISE[MODELL])
+        return (self.eingabe_token * ein + self.ausgabe_token * aus) / 1_000_000
+
+
+def _client_bauen() -> Any:
+    """Die Verbindung zur Schnittstelle aufbauen.
+
+    Der Import steht hier und nicht oben: Das Modul soll sich auch ohne
+    die Bibliothek importieren lassen. Und die Meldung sagt, was zu tun
+    ist – der Befehl auf einer eigenen Zeile, ohne Satzzeichen dahinter.
+    """
+    try:
+        import anthropic
+    except ImportError as fehler:
+        raise VerschlagwortungFehlgeschlagen(
+            "Für das Verschlagworten wird das Paket anthropic gebraucht.\n\n"
+            "So rüsten Sie es nach:\n\n"
+            "pip install anthropic"
+        ) from fehler
+    try:
+        return anthropic.Anthropic()
+    except Exception as fehler:  # noqa: BLE001
+        raise VerschlagwortungFehlgeschlagen(
+            "Es ist kein Zugangsschlüssel hinterlegt. BILDERKartei braucht "
+            "einen eigenen Schlüssel für die Bilderkennung.\n\n"
+            f"Grund: {fehler}"
+        ) from fehler

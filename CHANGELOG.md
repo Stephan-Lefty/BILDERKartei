@@ -1,0 +1,60 @@
+# Änderungen
+
+Alle nennenswerten Änderungen an BILDERKartei. Das Format folgt
+[Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die
+Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
+
+## [Unveröffentlicht]
+
+## [0.1.0] – 2026-11-29
+
+Der erste Stand. **Noch nicht für den Alltag gedacht** – siehe die
+Vorbehalte unten.
+
+### Neu
+
+- **Die Kartei.** Bilder werden verschlagwortet, ohne dass eine Datei
+  kopiert, verschoben oder verändert wird. Inhalt und Fundort sind
+  getrennt: Dieselbe Aufnahme an mehreren Orten wird einmal
+  verschlagwortet und einmal bezahlt.
+- **Formaterkennung am Dateiinhalt**, nicht an der Endung. Rohdaten von
+  Canon, Nikon, Sony, Fuji, Olympus, Panasonic, Pentax, Leica, Samsung,
+  Sigma, Hasselblad, Phase One, Epson, Kodak, Minolta, Mamiya, Leaf und
+  GoPro sowie DNG.
+- **Zweisprachige Schlagwörter.** Jedes entsteht als Paar aus deutscher
+  und englischer Form; ähnliche lassen sich auf eine Hauptform
+  zusammenlegen, ohne dass die alte Schreibweise verlorengeht.
+- **Ein Fenster** mit Schlagwortliste, Bilderliste mit Vorschau und dem
+  ausgewählten Bild samt seinen Tags.
+- **Öffnen im eigenen Bildbearbeitungsprogramm** – darktable, GIMP,
+  RawTherapee, digiKam und weitere werden selbst gefunden. Ein Programm
+  für alles, die Ausnahme für Rohdateien ist optional.
+- **Sicherung der Kartei** über die Sicherungsschnittstelle von SQLite,
+  mit Probe direkt danach und Ausdünnung nach Alter.
+- **Kostenanzeige vor dem Verschlagworten.** Die Summe steht im Fenster,
+  bevor etwas ausgelöst wird.
+
+### Noch nicht geprüft
+
+- Die **Rohdaten-Vorschau** ist an echten Kameradateien nicht gelaufen.
+  Belegt sind die Formatliste von exiftool und die dokumentierten Tags.
+- **Windows und macOS**: plattformunabhängig geschrieben, nur unter Linux
+  gelaufen.
+- Das **Verschlagworten an der echten Schnittstelle**. Geprüft ist es
+  gegen einen nachgestellten Dienst – also gegen eigene Annahmen.
+- Die Nachrüstbefehle für exiftool unter **Windows und macOS** stehen im
+  Quelltext ausdrücklich auf `geprueft=False`.
+
+### Nebenbei festgehalten
+
+- Die Icon-Vorlage hat **keine scharfe Kante** – das Quadrat ist weich in
+  einen Leuchtschein derselben Farbe geblendet. Vier Messversuche
+  ergaben vier verschiedene Breiten zwischen 963 und 1073 Punkten; die
+  Zuschnittwerte sind deshalb abgelesen und am Ergebnis geprüft.
+- Der Knopf »Im Bildbearbeitungsprogramm öffnen« wurde als
+  »n Bildbearbeitungsprogramm öffne« abgeschnitten. Aufgefallen ist das
+  nur an einem Bildschirmfoto. Daraus entstand `werkzeuge/lesbarkeit.py`,
+  das jedes Fenster bei fünf Schriftgrößen nachmisst.
+
+[Unveröffentlicht]: https://github.com/Stephan-Lefty/BILDERKartei/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Stephan-Lefty/BILDERKartei/releases/tag/v0.1.0

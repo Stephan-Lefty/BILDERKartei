@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  AppStream-Daten. Diese Datei muss im Paket landen, und zwar unter
+  /usr/share/metainfo/ - sonst erscheint BILDERKartei in keiner
+  Software-Verwaltung. Das <pkgname> ist dabei nicht optional: Ohne es
+  weiß GNOME Software nicht, welches Paket zu der Anwendung gehört, und
+  zeigt sie nicht einmal unter den installierten Programmen an. Bei
+  Paketen aus einer Distributionsquelle ergänzt das der
+  AppStream-Generator; bei einem von Hand installierten .deb tut es
+  niemand.
+-->
+<component type="desktop-application">
+  <id>org.bilderkartei.BILDERKartei</id>
+  <launchable type="desktop-id">org.bilderkartei.BILDERKartei.desktop</launchable>
+  <pkgname>bilderkartei</pkgname>
+
+  <name>BILDERKartei</name>
+  <name xml:lang="en">BILDERKartei</name>
+  <summary>Fotos verschlagworten und wiederfinden</summary>
+  <summary xml:lang="en">Tag your photos and find them again</summary>
+
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <!-- Beides verlangt appstreamcli; ohne sie schlägt die Prüfung fehl
+       und das Programm erscheint in der Software-Verwaltung ohne
+       Herkunftsangabe. -->
+  <developer id="org.bilderkartei">
+    <name>Stephan Rösner</name>
+  </developer>
+  <url type="homepage">https://github.com/Stephan-Lefty/BILDERKartei</url>
+  <url type="bugtracker">https://github.com/Stephan-Lefty/BILDERKartei/issues</url>
+
+  <description>
+    <p>
+      BILDERKartei sieht sich Ihre Fotos an, vergibt Schlagwörter in Deutsch
+      und Englisch und ordnet sie in Kategorien ein. Danach finden Sie ein
+      Bild über das, was darauf zu sehen ist – auch wenn die Datei
+      DSC_4711.NEF heißt.
+    </p>
+    <p>
+      Eine Kartei, kein Album: Es wird keine Bilddatei kopiert, verschoben
+      oder verändert. Die Schlagwörter liegen in einer eigenen Datenbank,
+      die regelmäßig gesichert wird. Ihre Fotos bleiben dort, wo sie sind.
+    </p>
+    <p>Dazu gehört:</p>
+    <ul>
+      <li>Rohdateien aller gängigen Kamerahersteller werden gelesen</li>
+      <li>Das Dateiformat wird am Inhalt erkannt, nicht an der Endung</li>
+      <li>Dasselbe Bild an mehreren Orten wird nur einmal verschlagwortet</li>
+      <li>Öffnen im eigenen Bildbearbeitungsprogramm, etwa darktable oder GIMP</li>
+    </ul>
+    <p xml:lang="en">
+      BILDERKartei looks at your photos, assigns keywords in German and
+      English, and sorts them into categories. You then find a picture by
+      what is on it – even when the file is called DSC_4711.NEF.
+    </p>
+    <p xml:lang="en">
+      A card index, not an album: no image file is ever copied, moved or
+      modified. The keywords live in their own database, which is backed up
+      regularly. Your photos stay where they are.
+    </p>
+  </description>
+
+  <categories>
+    <category>Graphics</category>
+    <category>Photography</category>
+    <category>Viewer</category>
+  </categories>
+
+  <keywords>
+    <keyword>Fotos</keyword>
+    <keyword>Schlagwörter</keyword>
+    <keyword>RAW</keyword>
+    <keyword>Archiv</keyword>
+    <keyword xml:lang="en">photos</keyword>
+    <keyword xml:lang="en">tagging</keyword>
+    <keyword xml:lang="en">RAW</keyword>
+  </keywords>
+
+  <provides>
+    <binary>bilderkartei</binary>
+  </provides>
+
+  <content_rating type="oars-1.1" />
+
+  <releases>
+    <release version="0.1.0" date="2026-11-29" type="development">
+      <description>
+        <p>Erster Stand. Noch nicht für den Alltag gedacht.</p>
+      </description>
+    </release>
+  </releases>
+</component>

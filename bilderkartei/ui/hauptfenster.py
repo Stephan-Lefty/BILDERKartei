@@ -45,7 +45,7 @@ from PySide6.QtWidgets import (
 from .. import PROGRAMM, bildbearbeitung, pfade, werkzeuge
 from ..datenbank import Kartei
 from . import vorschaubilder
-from .arbeit import Bilanz, OrdnerLesen
+from .arbeit import Bilanz, OrdnerLesen, Verschlagworten, Verschlagwortungsbilanz
 from .bausteine import (
     ENG,
     NORMAL,
@@ -79,6 +79,7 @@ class Hauptfenster(QMainWindow):
         self.kartei = Kartei.oeffnen(self.kartei_datei)
         self.wahl = bildbearbeitung.laden()
         self.leser: OrdnerLesen | None = None
+        self.beschrifter: Verschlagworten | None = None
         self.speicher = vorschaubilder.Speicher()
 
         self.setWindowTitle(PROGRAMM)
@@ -133,6 +134,14 @@ class Hauptfenster(QMainWindow):
         self.tat_erneut.setToolTip("Bekannte Ordner nach neuen Bildern absuchen")
         self.tat_erneut.triggered.connect(self._alle_ordner_lesen)
         leiste.addAction(self.tat_erneut)
+
+        self.tat_beschriften = QAction("Verschlagworten …", self)
+        self.tat_beschriften.setToolTip(
+            "Noch nicht beschriebene Bilder von der Bilderkennung ansehen lassen. "
+            "Was das kostet, wird vorher angezeigt."
+        )
+        self.tat_beschriften.triggered.connect(self._verschlagworten)
+        leiste.addAction(self.tat_beschriften)
 
         self.tat_abbrechen = QAction("Anhalten", self)
         self.tat_abbrechen.triggered.connect(self._abbrechen)
@@ -386,12 +395,16 @@ class Hauptfenster(QMainWindow):
         self.tat_abbrechen.setVisible(laeuft)
         self.tat_ordner.setEnabled(not laeuft)
         self.tat_erneut.setEnabled(not laeuft)
+        self.tat_beschriften.setEnabled(not laeuft)
 
     @Slot()
     def _abbrechen(self) -> None:
-        if self.leser is not None:
-            self.leser.abbrechen()
-            self.statusBar().showMessage("Wird angehalten …")
+        for faden in (self.leser, self.beschrifter):
+            if faden is not None and faden.isRunning():
+                faden.abbrechen()
+                self.statusBar().showMessage(
+                    "Wird angehalten. Bereits verschlagwortete Bilder bleiben erhalten."
+                )
 
     @Slot(int, int, str)
     def _lesefortschritt(self, gefunden: int, neu: int, name: str) -> None:
@@ -603,6 +616,79 @@ class Hauptfenster(QMainWindow):
             self.statusBar().showMessage(f"Bilder werden in {name} geöffnet.", 5000)
             self._oeffnen_knopf_beschriften()
 
+    # -- Verschlagworten ---------------------------------------------------
+
+    @Slot()
+    def _verschlagworten(self) -> None:
+        """Erst fragen, was es kostet – dann erst loslegen."""
+        from .. import verschlagwortung
+        from ..vorschau import ZIELKANTE
+
+        offene = self.kartei.offene_bilder()
+        if not offene:
+            QMessageBox.information(
+                self,
+                "Nichts zu tun",
+                "Alle erreichbaren Bilder sind bereits verschlagwortet.",
+            )
+            return
+
+        # Die Tokenzahl aus der Zielkante rechnen statt zu raten: Dieselbe
+        # Formel wie in vorschau.geschaetzte_token, auf ein quadratisches
+        # Bild der Zielgröße angewandt.
+        je_bild = round(ZIELKANTE * ZIELKANTE * 0.75 / 750)
+        schaetzung = verschlagwortung.kosten_schaetzen(len(offene), je_bild)
+
+        frage = QMessageBox(self)
+        frage.setWindowTitle("Bilder verschlagworten")
+        frage.setIcon(QMessageBox.Question)
+        frage.setText(schaetzung.als_satz())
+        frage.setInformativeText(
+            "Die Bilder werden dafür verkleinert an die Bilderkennung "
+            "geschickt. Ihre Originaldateien werden dabei nicht verändert.\n\n"
+            "Der Betrag ist eine Schätzung. Sie können den Lauf jederzeit "
+            "anhalten; was bis dahin fertig ist, bleibt erhalten."
+        )
+        los = frage.addButton("Jetzt verschlagworten", QMessageBox.AcceptRole)
+        frage.addButton("Abbrechen", QMessageBox.RejectRole)
+        frage.exec()
+        if frage.clickedButton() is not los:
+            return
+
+        try:
+            werk = verschlagwortung.Verschlagworter(modell=verschlagwortung.MODELL)
+        except verschlagwortung.VerschlagwortungFehlgeschlagen as fehler:
+            QMessageBox.warning(self, "Verschlagworten nicht möglich", str(fehler))
+            return
+
+        self._arbeit_anzeigen(True)
+        self.beschrifter = Verschlagworten(self.kartei_datei, werk, parent=self)
+        self.beschrifter.fortschritt.connect(self._beschriftfortschritt)
+        self.beschrifter.fertig.connect(self._beschriften_fertig)
+        self.beschrifter.gescheitert.connect(self._lesen_gescheitert)
+        self.beschrifter.start()
+
+    @Slot(int, int, str)
+    def _beschriftfortschritt(self, fertig: int, gesamt: int, name: str) -> None:
+        self.statusBar().showMessage(f"Bild {fertig} von {gesamt} · {name}")
+
+    @Slot(object)
+    def _beschriften_fertig(self, bilanz: Verschlagwortungsbilanz) -> None:
+        self._arbeit_anzeigen(False)
+        self.statusBar().showMessage(bilanz.als_satz(), 15000)
+        self._schlagwoerter_laden()
+        self._suchen()
+        if bilanz.gruende:
+            # Was übersprungen wurde, wird genannt. Eine stille Auslassung
+            # sähe aus wie ein vollständiger Lauf.
+            QMessageBox.information(
+                self,
+                "Einige Bilder wurden übersprungen",
+                f"{bilanz.uebersprungen} Bilder konnten nicht verschlagwortet "
+                "werden. Sie bleiben offen und kommen beim nächsten Lauf "
+                "erneut an die Reihe.\n\n" + "\n".join(bilanz.gruende[:10]),
+            )
+
     # -- Zumachen ----------------------------------------------------------
 
     def closeEvent(self, ereignis) -> None:  # noqa: N802
@@ -612,9 +698,10 @@ class Hauptfenster(QMainWindow):
         verschwindet - sonst bleibt unter Windows die Datei gesperrt und
         ein zweiter Start findet eine belegte Kartei vor.
         """
-        if self.leser is not None and self.leser.isRunning():
-            self.leser.abbrechen()
-            self.leser.wait(3000)
+        for faden in (self.leser, self.beschrifter):
+            if faden is not None and faden.isRunning():
+                faden.abbrechen()
+                faden.wait(5000)
         self.werkstatt.anhalten()
         self.werkstatt.wait(2000)
         self.kartei.schliessen()

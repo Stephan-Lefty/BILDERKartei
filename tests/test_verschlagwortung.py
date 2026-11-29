@@ -1,0 +1,296 @@
+"""Verschlagwortung – gegen einen nachgestellten Dienst.
+
+Kein Netz, kein Schlüssel, kein Geld. Geprüft wird, was ohne die echte
+Schnittstelle prüfbar ist: der Aufbau der Anfrage, das Auspacken der
+Antwort und die Kostenrechnung.
+
+**Was das hier nicht beweist**, steht in der TODO: ob die echte
+Schnittstelle dieses Schema annimmt und brauchbare Schlagwörter liefert.
+Das zeigt erst der erste Lauf mit einem Schlüssel.
+"""
+
+from __future__ import annotations
+
+import json
+import unittest
+from dataclasses import dataclass
+from typing import Any
+
+from bilderkartei import verschlagwortung as v
+from bilderkartei.vorschau import Vorschau
+
+GUTE_ANTWORT = {
+    "kategorie": {"de": "landschaft", "en": "landscape"},
+    "tags": [
+        {"de": "berg", "en": "mountain"},
+        {"de": "schnee", "en": "snow"},
+        {"de": "see", "en": "lake"},
+    ],
+    "beschreibung_de": "Ein verschneiter Berg über einem See.",
+    "beschreibung_en": "A snowy mountain above a lake.",
+    "enthaelt_personen": False,
+    "text_im_bild": None,
+}
+
+
+# -- Der nachgestellte Dienst ---------------------------------------------
+
+
+@dataclass
+class _Block:
+    type: str
+    text: str = ""
+
+
+@dataclass
+class _Verbrauch:
+    input_tokens: int = 1200
+    output_tokens: int = 180
+
+
+@dataclass
+class _Antwort:
+    content: list[_Block]
+    usage: _Verbrauch
+    stop_reason: str = "end_turn"
+
+
+class _Dienst:
+    """Nimmt Anfragen entgegen und gibt zurück, was vorgegeben wurde."""
+
+    def __init__(self, antwort: Any = None, wirft: Exception | None = None) -> None:
+        self._antwort = antwort if antwort is not None else GUTE_ANTWORT
+        self._wirft = wirft
+        self.anfragen: list[dict] = []
+        self.messages = self
+
+    def create(self, **anfrage):  # noqa: D102 – stellt die Bibliothek nach
+        self.anfragen.append(anfrage)
+        if self._wirft is not None:
+            raise self._wirft
+        if isinstance(self._antwort, _Antwort):
+            return self._antwort
+        text = (
+            self._antwort
+            if isinstance(self._antwort, str)
+            else json.dumps(self._antwort)
+        )
+        return _Antwort([_Block("text", text)], _Verbrauch())
+
+
+def _vorschau() -> Vorschau:
+    return Vorschau(b"\xff\xd8\xff-nicht-echt", 1024, 768, "direkt")
+
+
+# -- Die Anfrage -----------------------------------------------------------
+
+
+class AnfrageTest(unittest.TestCase):
+    def test_anfrage_enthaelt_bild_und_anweisung(self):
+        anfrage = v.anfrage_bauen(_vorschau())
+        inhalt = anfrage["messages"][0]["content"]
+        self.assertEqual(inhalt[0]["type"], "image")
+        self.assertEqual(inhalt[0]["source"]["media_type"], "image/jpeg")
+        self.assertEqual(inhalt[1]["type"], "text")
+
+    def test_bild_geht_als_base64(self):
+        anfrage = v.anfrage_bauen(_vorschau())
+        import base64
+
+        roh = anfrage["messages"][0]["content"][0]["source"]["data"]
+        self.assertEqual(base64.standard_b64decode(roh), _vorschau().daten)
+
+    def test_anfrage_erzwingt_das_schema(self):
+        anfrage = v.anfrage_bauen(_vorschau())
+        self.assertEqual(
+            anfrage["output_config"]["format"]["schema"], v.SCHEMA
+        )
+
+    def test_modell_laesst_sich_umstellen(self):
+        anfrage = v.anfrage_bauen(_vorschau(), modell="claude-haiku-4-5")
+        self.assertEqual(anfrage["model"], "claude-haiku-4-5")
+
+    def test_schema_verlangt_beide_sprachen(self):
+        tag = v.SCHEMA["properties"]["tags"]["items"]
+        self.assertEqual(sorted(tag["required"]), ["de", "en"])
+        self.assertFalse(tag["additionalProperties"])
+
+    def test_schema_hat_ueberall_additionalproperties_false(self):
+        """Sonst lehnt die Schnittstelle das Schema ab."""
+
+        def pruefen(teil):
+            if isinstance(teil, dict):
+                if teil.get("type") == "object":
+                    self.assertFalse(
+                        teil.get("additionalProperties", True),
+                        f"additionalProperties fehlt in {teil.get('properties', {}).keys()}",
+                    )
+                for wert in teil.values():
+                    pruefen(wert)
+            elif isinstance(teil, list):
+                for wert in teil:
+                    pruefen(wert)
+
+        pruefen(v.SCHEMA)
+
+
+# -- Die Antwort -----------------------------------------------------------
+
+
+class AuspackenTest(unittest.TestCase):
+    def test_gute_antwort_wird_ausgepackt(self):
+        ergebnis = v.antwort_auspacken(json.dumps(GUTE_ANTWORT))
+        self.assertEqual(ergebnis.kategorie, ("landschaft", "landscape"))
+        self.assertEqual(ergebnis.tags[0], ("berg", "mountain"))
+        self.assertEqual(len(ergebnis.tags), 3)
+        self.assertFalse(ergebnis.enthaelt_personen)
+        self.assertIsNone(ergebnis.text_im_bild)
+
+    def test_halbes_tagpaar_wird_verworfen(self):
+        """Ein Tag ohne englische Form wäre in der Suche unauffindbar."""
+        antwort = dict(GUTE_ANTWORT)
+        antwort["tags"] = [
+            {"de": "berg", "en": "mountain"},
+            {"de": "nurdeutsch", "en": ""},
+            {"de": "", "en": "onlyenglish"},
+        ]
+        ergebnis = v.antwort_auspacken(json.dumps(antwort))
+        self.assertEqual(ergebnis.tags, [("berg", "mountain")])
+
+    def test_kein_json_wirft(self):
+        with self.assertRaises(v.VerschlagwortungFehlgeschlagen):
+            v.antwort_auspacken("Das ist kein JSON.")
+
+    def test_fehlende_kategorie_wirft(self):
+        antwort = dict(GUTE_ANTWORT)
+        del antwort["kategorie"]
+        with self.assertRaises(v.VerschlagwortungFehlgeschlagen):
+            v.antwort_auspacken(json.dumps(antwort))
+
+    def test_leere_tagliste_wirft(self):
+        """Ein Bild ohne Schlagwörter gilt sonst als verschlagwortet."""
+        antwort = dict(GUTE_ANTWORT)
+        antwort["tags"] = []
+        with self.assertRaises(v.VerschlagwortungFehlgeschlagen):
+            v.antwort_auspacken(json.dumps(antwort))
+
+    def test_text_im_bild_wird_uebernommen(self):
+        antwort = dict(GUTE_ANTWORT)
+        antwort["text_im_bild"] = "Zugspitze 2962 m"
+        self.assertEqual(
+            v.antwort_auspacken(json.dumps(antwort)).text_im_bild, "Zugspitze 2962 m"
+        )
+
+
+# -- Der Weg über den Dienst ----------------------------------------------
+
+
+class VerschlagworterTest(unittest.TestCase):
+    def test_einzelnes_bild_geht_durch(self):
+        dienst = _Dienst()
+        werk = v.Verschlagworter(client=dienst)
+        ergebnis = werk.einzeln(_vorschau())
+        self.assertEqual(ergebnis.kategorie[0], "landschaft")
+        self.assertEqual(len(dienst.anfragen), 1)
+
+    def test_verbrauch_wird_mitgezaehlt(self):
+        werk = v.Verschlagworter(client=_Dienst())
+        werk.einzeln(_vorschau())
+        werk.einzeln(_vorschau())
+        self.assertEqual(werk.eingabe_token, 2400)
+        self.assertEqual(werk.ausgabe_token, 360)
+        self.assertGreater(werk.kosten_bisher(), 0)
+
+    def test_ablehnung_wird_gemeldet_statt_verschluckt(self):
+        abgelehnt = _Antwort([], _Verbrauch(0, 0), stop_reason="refusal")
+        werk = v.Verschlagworter(client=_Dienst(antwort=abgelehnt))
+        with self.assertRaises(v.VerschlagwortungFehlgeschlagen) as fall:
+            werk.einzeln(_vorschau())
+        self.assertIn("abgelehnt", str(fall.exception))
+
+    def test_netzfehler_wird_zu_verstaendlicher_meldung(self):
+        werk = v.Verschlagworter(client=_Dienst(wirft=OSError("Verbindung weg")))
+        with self.assertRaises(v.VerschlagwortungFehlgeschlagen) as fall:
+            werk.einzeln(_vorschau())
+        self.assertIn("Verbindung weg", str(fall.exception))
+
+    def test_denkblock_vor_dem_text_stoert_nicht(self):
+        """content[0] ist nicht zwingend der Text."""
+        mit_denkblock = _Antwort(
+            [_Block("thinking", ""), _Block("text", json.dumps(GUTE_ANTWORT))],
+            _Verbrauch(),
+        )
+        werk = v.Verschlagworter(client=_Dienst(antwort=mit_denkblock))
+        self.assertEqual(werk.einzeln(_vorschau()).kategorie[0], "landschaft")
+
+    def test_antwort_ohne_text_wirft_mit_grund(self):
+        leer = _Antwort([], _Verbrauch(), stop_reason="max_tokens")
+        werk = v.Verschlagworter(client=_Dienst(antwort=leer))
+        with self.assertRaises(v.VerschlagwortungFehlgeschlagen) as fall:
+            werk.einzeln(_vorschau())
+        self.assertIn("max_tokens", str(fall.exception))
+
+
+# -- Die Kosten ------------------------------------------------------------
+
+
+class KostenTest(unittest.TestCase):
+    def test_schaetzung_waechst_mit_der_bilderzahl(self):
+        eins = v.kosten_schaetzen(1, 350)
+        hundert = v.kosten_schaetzen(100, 350)
+        self.assertAlmostEqual(hundert.dollar / eins.dollar, 100, places=3)
+
+    def test_stapel_kostet_die_haelfte(self):
+        einzeln = v.kosten_schaetzen(100, 350)
+        stapel = v.kosten_schaetzen(100, 350, stapel=True)
+        self.assertAlmostEqual(stapel.dollar, einzeln.dollar / 2, places=6)
+
+    def test_haiku_ist_deutlich_billiger_als_opus(self):
+        opus = v.kosten_schaetzen(100, 350, modell="claude-opus-4-8")
+        haiku = v.kosten_schaetzen(100, 350, modell="claude-haiku-4-5")
+        self.assertGreater(opus.dollar / haiku.dollar, 4)
+
+    def test_groessere_bilder_kosten_mehr(self):
+        klein = v.kosten_schaetzen(100, 350)
+        gross = v.kosten_schaetzen(100, 4800)
+        self.assertGreater(gross.dollar, klein.dollar)
+
+    def test_satz_nennt_zahl_und_preisstand(self):
+        satz = v.kosten_schaetzen(1000, 350).als_satz()
+        self.assertIn("1000 Bilder", satz)
+        self.assertIn(v.PREISE_STAND, satz)
+
+    def test_satz_bei_nichts_zu_tun(self):
+        self.assertIn("nichts", v.kosten_schaetzen(0, 350).als_satz())
+
+    def test_satz_rechnet_kleine_betraege_in_cent(self):
+        self.assertIn("Cent", v.kosten_schaetzen(5, 350).als_satz())
+
+    def test_unbekanntes_modell_faellt_auf_die_vorgabe_zurueck(self):
+        """Lieber mit dem teureren Preis rechnen als gar nicht."""
+        unbekannt = v.kosten_schaetzen(10, 350, modell="claude-gibtsnicht")
+        vorgabe = v.kosten_schaetzen(10, 350, modell=v.MODELL)
+        self.assertAlmostEqual(unbekannt.dollar, vorgabe.dollar, places=6)
+
+    def test_jeder_preis_hat_eingabe_und_ausgabe(self):
+        for modell, preise in v.PREISE.items():
+            with self.subTest(modell=modell):
+                self.assertEqual(len(preise), 2)
+                self.assertLess(preise[0], preise[1], "Ausgabe kostet mehr als Eingabe")
+
+
+class ModulTest(unittest.TestCase):
+    def test_modul_laedt_ohne_die_bibliothek(self):
+        """Tests und Oberfläche dürfen nicht an anthropic scheitern."""
+        import importlib
+        import sys
+
+        self.assertNotIn("anthropic", sys.modules)
+        importlib.reload(v)
+
+    def test_vorgabemodell_hat_einen_preis(self):
+        self.assertIn(v.MODELL, v.PREISE)
+
+
+if __name__ == "__main__":
+    unittest.main()
