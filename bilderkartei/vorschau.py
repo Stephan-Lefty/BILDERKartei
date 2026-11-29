@@ -24,10 +24,22 @@ from __future__ import annotations
 import io
 import subprocess
 import tempfile
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
 from PIL import Image, ImageOps
+
+# Sony-Kameras legen in ihre JPEG häufig ein zweites Bild (MPO, etwa für
+# Panoramen). Pillow warnt dann je Datei einmal »malformed MPO file« und
+# liest danach klaglos das Hauptbild - genau das, was gebraucht wird.
+# Gemessen an einem Archiv mit 402 JPEG war das die einzige Warnung, und
+# sie stand bei einem großen Teil davon. Eine Warnung, die bei jedem
+# zweiten Bild erscheint und nichts bedeutet, bringt niemanden dazu,
+# genauer hinzusehen - sie bringt dazu, Warnungen zu überblättern.
+warnings.filterwarnings(
+    "ignore", message=".*malformed MPO file.*", category=UserWarning
+)
 
 from . import werkzeuge
 

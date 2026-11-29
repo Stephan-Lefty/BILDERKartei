@@ -14,17 +14,16 @@ Offene Punkte für BILDERKartei. Erledigtes wandert ins
    davor. Das Fenster steht, dieser eine Weg fehlt noch.
 3. **Tests für die Oberfläche** – bisher ist sie nur durch
    `lesbarkeit.py` und von Hand geprüft.
-4. **CI-Workflow**, AppStream, Desktop-Datei, README in beiden Sprachen.
 
 ## Offen und noch nicht entschieden
 
-- **Wo liegt das Testarchiv?** Für die RAW-Vorschau werden Dateien
-  mehrerer Hersteller gebraucht. Bis dahin ist die Extraktion
-  *behauptet, nicht geprüft* – belegt sind nur die Formatliste von
-  exiftool und die dokumentierten Tags.
-- **Wie viele Bilder sind es ungefähr?** Davon hängt ab, ob der
-  Erstlauf über die Batch-Verarbeitung geht (halber Preis) und was er
-  kostet.
+- **Rohdateien anderer Hersteller.** Am 29.11.2026 an 407 Sony-ARW
+  geprüft, fehlerfrei. Canon, Nikon, Fuji und die übrigen sind damit
+  *noch nicht* belegt – der Weg über die eingebettete Vorschau ist bei
+  allen derselbe, aber geprüft ist nur einer.
+- **Der Stapelweg** (halber Preis) ist entworfen und nicht gebaut. Bei
+  809 Bildern macht er rund 10 statt 21 US-Dollar aus; bei einem
+  vollständigen Archiv entsprechend mehr.
 - **API-Schlüssel**, sobald die Verschlagwortung ans Netz soll. Bis
   dahin wird gegen einen nachgestellten Dienst gebaut.
 - **Modellwahl.** Eingetragen ist `claude-opus-4-8`. `claude-haiku-4-5`

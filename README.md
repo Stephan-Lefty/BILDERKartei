@@ -83,12 +83,16 @@ die Kosten noch einmal deutlich.
 
 ## Stand
 
-**Frühe Fassung, noch nicht für den Alltag.** Zwei Dinge sind ausdrücklich
-ungeprüft, und das soll hier stehen, solange es stimmt:
+**Frühe Fassung.** Was geprüft ist und was nicht:
 
-* Die Rohdaten-Vorschau ist an **echten Kameradateien noch nicht gelaufen**.
-  Belegt sind bisher die Formatliste von exiftool und die dokumentierten
-  Tags, nicht der Durchlauf.
+* **Einlesen und Vorschau laufen an einem echten Archiv.** 809 Bilder,
+  davon 407 Sony-Rohdateien, ohne einen einzigen Fehler – im Schnitt
+  170 Millisekunden je Bild. Bei den Rohdateien ist es sogar schneller
+  als bei den JPEG, weil die eingebettete Vorschau schon klein ist und
+  ein 24-Megapixel-JPEG erst vollständig dekodiert werden muss.
+* Das **Verschlagworten an der echten Schnittstelle** steht noch aus.
+  Geprüft ist es gegen einen nachgestellten Dienst – also gegen eigene
+  Annahmen.
 * **Windows und macOS** sind nicht erprobt. Der Code ist
   plattformunabhängig geschrieben, gelaufen ist er nur unter Linux.
 

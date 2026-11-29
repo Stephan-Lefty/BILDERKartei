@@ -80,12 +80,15 @@ and costs a fraction of full resolution. A smaller model reduces it further.
 
 ## Status
 
-**Early version, not yet for everyday use.** Two things are explicitly
-unverified, and this note stays here while that remains true:
+**Early version.** What is verified and what is not:
 
-* Raw preview extraction **has not been run against real camera files**.
-  What is established so far is exiftool's format list and the documented
-  tags, not the actual pass.
+* **Scanning and preview extraction run against a real archive.** 809
+  images, 407 of them Sony raw files, without a single failure – 170
+  milliseconds per image on average. Raw files are in fact faster than
+  JPEGs here, because the embedded preview is already small while a
+  24-megapixel JPEG has to be decoded in full.
+* **Tagging against the live API** is still outstanding. It is verified
+  against a stand-in service – that is, against my own assumptions.
 * **Windows and macOS** are untested. The code is written to be
   platform-independent; it has only ever run on Linux.
 

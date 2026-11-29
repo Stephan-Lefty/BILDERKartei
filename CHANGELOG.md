@@ -6,6 +6,23 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Geprüft
+
+- **Einlesen und Vorschau an einem echten Archiv**: 809 Bilder, davon
+  407 Sony-Rohdateien (ARW), ohne einen einzigen Fehler. 170
+  Millisekunden je Bild im Schnitt; Rohdateien sind dabei schneller als
+  JPEG, weil die eingebettete Vorschau schon klein ist.
+- Damit ist der Vorbehalt »Rohdaten-Vorschau nicht an echten
+  Kameradateien gelaufen« ausgeräumt – für Sony. Andere Hersteller
+  bleiben offen.
+
+### Behoben
+
+- Pillow warnte bei jedem zweiten Sony-JPEG »malformed MPO file«. Die
+  Datei wird danach klaglos gelesen; die Warnung ist unterdrückt. Eine
+  Warnung, die nichts bedeutet und ständig erscheint, bringt niemanden
+  dazu, genauer hinzusehen.
+
 ## [0.1.0] – 2026-11-29
 
 Der erste Stand. **Noch nicht für den Alltag gedacht** – siehe die
