@@ -743,6 +743,51 @@ class Kartei:
             )
         )
 
+    def suchen_mehrere(self, woerter: list[str], grenze: int = 500) -> list[sqlite3.Row]:
+        """Bilder, auf die **alle** Begriffe zutreffen.
+
+        Jeder Begriff wird wie bei `suchen()` überall gesucht – in
+        Schlagwörtern, Kategorie, Beschreibung und erkanntem Text – und
+        die Treffer werden geschnitten. »berg, 2026« findet also die
+        Bergbilder aus 2026.
+
+        Damit liefern beide Wege dasselbe: die Komma-Eingabe im Suchfeld
+        und das Anklicken mehrerer Schlagwörter links. Zwei Bedienwege,
+        die verschiedene Ergebnisse brächten, wären schlimmer als einer.
+        """
+        sauber = [w.strip().casefold() for w in woerter if w.strip()]
+        if not sauber:
+            return []
+        if len(sauber) == 1:
+            return self.suchen(sauber[0], grenze)
+
+        teil = (
+            "EXISTS (SELECT 1 FROM bild_tag bt JOIN tag t ON t.id = bt.tag_id "
+            "        LEFT JOIN tag a ON a.haupt_id = t.id "
+            "        WHERE bt.bild_id = b.id "
+            "          AND (t.de LIKE ? OR t.en LIKE ? OR a.de LIKE ? OR a.en LIKE ?)) "
+            "OR k.de LIKE ? OR k.en LIKE ? "
+            "OR b.beschreibung_de LIKE ? OR b.beschreibung_en LIKE ? "
+            "OR b.text_im_bild LIKE ?"
+        )
+        bedingung = " AND ".join(f"({teil})" for _ in sauber)
+        werte: list = []
+        for wort in sauber:
+            werte.extend([f"%{wort}%"] * 9)
+        return list(
+            self.verbindung.execute(
+                "SELECT b.id, b.dateityp, b.ist_roh, b.beschreibung_de, "
+                "  k.de AS kategorie_de, k.en AS kategorie_en, "
+                "  (SELECT f.pfad FROM fundort f WHERE f.bild_id = b.id "
+                "    ORDER BY f.fehlt_seit IS NOT NULL, f.id LIMIT 1) AS pfad, "
+                "  (SELECT COUNT(*) FROM fundort f WHERE f.bild_id = b.id) AS orte "
+                "FROM bild b LEFT JOIN kategorie k ON k.id = b.kategorie_id "
+                f"WHERE {bedingung} "
+                "ORDER BY b.aufnahme_zeit DESC, b.id DESC LIMIT ?",
+                (*werte, grenze),
+            )
+        )
+
     def suchen_nach_tags(self, woerter: list[str], grenze: int = 500) -> list[sqlite3.Row]:
         """Bilder, die **alle** genannten Schlagwörter tragen.
 

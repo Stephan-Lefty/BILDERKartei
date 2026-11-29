@@ -37,10 +37,13 @@ class SchluesselDialog(QDialog):
                 "Zum Verschlagworten schickt BILDERKartei Ihre Bilder "
                 "verkleinert an die Bilderkennung von Anthropic. Dafür "
                 "brauchen Sie einen eigenen Zugangsschlüssel.\n\n"
-                "Den bekommen Sie auf console.anthropic.com: anmelden, "
-                "Guthaben aufladen, Schlüssel erstellen. Abgerechnet wird "
-                "nach Verbrauch von Ihrem Guthaben – BILDERKartei zeigt "
-                "vor jedem Lauf an, womit zu rechnen ist."
+                "Den bekommen Sie hier – anmelden und Guthaben aufladen:\n\n"
+                "https://platform.claude.com\n\n"
+                "Den Schlüssel selbst erstellen Sie auf dieser Seite:\n\n"
+                "https://platform.claude.com/settings/keys\n\n"
+                "Abgerechnet wird nach Verbrauch von Ihrem Guthaben – "
+                "BILDERKartei zeigt vor jedem Lauf an, womit zu rechnen "
+                "ist."
             )
         )
 

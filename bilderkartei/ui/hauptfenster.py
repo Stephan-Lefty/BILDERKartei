@@ -225,7 +225,9 @@ class Hauptfenster(QMainWindow):
 
         suchzeile = QHBoxLayout()
         self.suchfeld = Eingabefeld()
-        self.suchfeld.setPlaceholderText("Wonach suchen Sie? Zum Beispiel: Berge, Hund, Rechnung")
+        self.suchfeld.setPlaceholderText(
+            "Wonach suchen Sie? Mehreres mit Komma: oktober, 2026"
+        )
         self.suchfeld.returnPressed.connect(self._suchen)
         self.suchfeld.textChanged.connect(self._suche_geplant)
         suchzeile.addWidget(self.suchfeld, 1)
@@ -543,16 +545,12 @@ class Hauptfenster(QMainWindow):
     @Slot()
     def _suchen(self) -> None:
         wort = self.suchfeld.text().strip()
-        if not wort and getattr(self, "_gewaehlte_tags", None):
-            treffer = self.kartei.suchen_nach_tags(self._gewaehlte_tags, TREFFER_GRENZE)
-            self._treffer_zeigen(treffer, "")
-            return
-        if wort:
+        teile = [w.strip() for w in wort.split(",") if w.strip()]
+        if teile:
             # Ein Suchbegriff gilt über alle Ordner – wer sucht, will
             # finden, nicht erst den richtigen Ordner anklicken.
             self._gewaehlter_ordner = ""
-            self._gewaehlte_tags = []
-            treffer = self.kartei.suchen(wort, TREFFER_GRENZE)
+            treffer = self.kartei.suchen_mehrere(teile, TREFFER_GRENZE)
         elif self._gewaehlter_ordner:
             treffer = self.kartei.suchen_in_ordner(
                 self._gewaehlter_ordner, TREFFER_GRENZE
@@ -575,6 +573,16 @@ class Hauptfenster(QMainWindow):
             self.bilderliste.addItem(eintrag)
 
         anzahl = len(treffer)
+        teile = [w.strip() for w in wort.split(",") if w.strip()]
+        if len(teile) > 1:
+            gezeigt = " + ".join(f"»{w}«" for w in teile)
+            self.trefferzeile.setText(
+                f"{anzahl} Bilder mit {gezeigt}"
+                if anzahl
+                else f"Kein Bild trägt {gezeigt} zugleich."
+            )
+            QTimer.singleShot(0, self._sichtbares_nachladen)
+            return
         if wort and anzahl == 0:
             self.trefferzeile.setText(
                 f"Zu »{wort}« wurde nichts gefunden. "
@@ -643,12 +651,13 @@ class Hauptfenster(QMainWindow):
             e.data(Qt.UserRole) for e in self.schlagwortliste.selectedItems()
         ]
         self._gewaehlte_tags = [w for w in gewaehlt if w]
+        # Ins Suchfeld schreiben, statt es zu leeren: So sieht man, wonach
+        # gerade gesucht wird, kann es von Hand erweitern – und die beiden
+        # Bedienwege sind nachweislich derselbe.
+        self.suchfeld.blockSignals(True)
+        self.suchfeld.setText(", ".join(self._gewaehlte_tags))
+        self.suchfeld.blockSignals(False)
         if self._gewaehlte_tags:
-            # Das Suchfeld leeren, ohne eine neue Suche auszulösen –
-            # sonst setzt der Textwächter die Auswahl sofort zurück.
-            self.suchfeld.blockSignals(True)
-            self.suchfeld.clear()
-            self.suchfeld.blockSignals(False)
             self._gewaehlter_ordner = ""
         self._suchen()
 
