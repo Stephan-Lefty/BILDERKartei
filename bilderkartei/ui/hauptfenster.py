@@ -172,6 +172,10 @@ class Hauptfenster(QMainWindow):
 
         leiste.addSeparator()
 
+        self.tat_schluessel = QAction("Zugangsschlüssel …", self)
+        self.tat_schluessel.triggered.connect(self._schluessel_eingeben)
+        leiste.addAction(self.tat_schluessel)
+
         self.tat_programm = QAction("Bildbearbeitung wählen …", self)
         self.tat_programm.triggered.connect(self._programm_waehlen)
         leiste.addAction(self.tat_programm)
@@ -747,6 +751,20 @@ class Hauptfenster(QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(eintrag.data(PFAD)).parent)))
 
     @Slot()
+    def _schluessel_eingeben(self) -> bool:
+        """Den Zugangsschlüssel abfragen. Wahr, wenn danach einer da ist."""
+        from .. import zugang
+        from .schluessel import SchluesselDialog
+
+        if SchluesselDialog(self).exec():
+            zugang.in_umgebung_legen()
+            self.statusBar().showMessage(
+                f"Der Zugangsschlüssel ist {zugang.woher()}.", 8000
+            )
+            return True
+        return zugang.vorhanden()
+
+    @Slot()
     def _programm_waehlen(self) -> None:
         from .programmwahl import ProgrammWahl
 
@@ -763,8 +781,14 @@ class Hauptfenster(QMainWindow):
     @Slot()
     def _verschlagworten(self) -> None:
         """Erst fragen, was es kostet – dann erst loslegen."""
-        from .. import verschlagwortung
+        from .. import verschlagwortung, zugang
         from ..vorschau import ZIELKANTE
+
+        # Erst den Schlüssel, dann die Kostenfrage: Es wäre unhöflich,
+        # jemanden eine Summe bestätigen zu lassen und ihm danach zu
+        # sagen, dass es ohnehin nicht geht.
+        if not zugang.vorhanden() and not self._schluessel_eingeben():
+            return
 
         offene = self.kartei.offene_bilder()
         if not offene:
@@ -932,6 +956,10 @@ class Hauptfenster(QMainWindow):
         from .. import verschlagwortung
         from .aufraeumen import Sucher
 
+        from .. import zugang as zugang_modul
+
+        if not zugang_modul.vorhanden() and not self._schluessel_eingeben():
+            return
         tags = self.kartei.alle_tags()
         if len(tags) < 5:
             QMessageBox.information(

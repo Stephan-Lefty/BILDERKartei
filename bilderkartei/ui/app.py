@@ -53,8 +53,14 @@ def main(argumente: list[str] | None = None) -> int:
         )
         return 1
 
-    from .. import PROGRAMM, __version__
+    from .. import PROGRAMM, __version__, zugang
     from .hauptfenster import Hauptfenster
+
+    # Den hinterlegten Schlüssel in die eigene Umgebung legen, bevor
+    # irgendetwas die Bibliothek anfasst. Ein Menüstart liest keine
+    # Shell-Konfiguration – ohne das funktionierte das Programm aus dem
+    # Terminal und aus dem Menü nicht.
+    zugang.in_umgebung_legen()
 
     anwendung = QApplication(argumente if argumente is not None else sys.argv)
     anwendung.setApplicationName(PROGRAMM)

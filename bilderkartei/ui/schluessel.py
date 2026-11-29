@@ -1,0 +1,107 @@
+"""Den Zugangsschlüssel eingeben.
+
+Ein Feld, ein Knopf, und davor in Worten, wozu das gut ist und was es
+kostet. Wer hier landet, hat gerade »Verschlagworten« angeklickt und
+will nicht erst eine Anleitung lesen.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QTimer, Slot
+from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QLineEdit,
+    QVBoxLayout,
+)
+
+from .. import zugang
+from .bausteine import ENG, NORMAL, Eingabefeld, Fliesstext, Ueberschrift, zeichen_breit
+
+
+class SchluesselDialog(QDialog):
+    """Nimmt den Schlüssel entgegen und legt ihn ab."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Zugang zur Bilderkennung")
+
+        lage = QVBoxLayout(self)
+        rand = zeichen_breit(self, NORMAL)
+        lage.setContentsMargins(rand, rand, rand, rand)
+        lage.setSpacing(zeichen_breit(self, ENG))
+
+        lage.addWidget(Ueberschrift("Zugangsschlüssel"))
+        lage.addWidget(
+            Fliesstext(
+                "Zum Verschlagworten schickt BILDERKartei Ihre Bilder "
+                "verkleinert an die Bilderkennung von Anthropic. Dafür "
+                "brauchen Sie einen eigenen Zugangsschlüssel.\n\n"
+                "Den bekommen Sie auf console.anthropic.com: anmelden, "
+                "Guthaben aufladen, Schlüssel erstellen. Abgerechnet wird "
+                "nach Verbrauch von Ihrem Guthaben – BILDERKartei zeigt "
+                "vor jedem Lauf an, womit zu rechnen ist."
+            )
+        )
+
+        self.feld = Eingabefeld()
+        self.feld.setEchoMode(QLineEdit.Password)
+        self.feld.setPlaceholderText("sk-ant-…")
+        self.feld.textChanged.connect(self._pruefen)
+        lage.addWidget(self.feld)
+
+        self.hinweis = Fliesstext("", leise=True)
+        lage.addWidget(self.hinweis)
+
+        self.knoepfe = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel
+        )
+        self.knoepfe.button(QDialogButtonBox.Ok).setText("Hinterlegen")
+        self.knoepfe.button(QDialogButtonBox.Cancel).setText("Abbrechen")
+        self.knoepfe.accepted.connect(self.accept)
+        self.knoepfe.rejected.connect(self.reject)
+        lage.addWidget(self.knoepfe)
+
+        if zugang.gespeicherter():
+            self.hinweis.setText(
+                "Es ist bereits ein Schlüssel hinterlegt. Ein neuer "
+                "ersetzt ihn."
+            )
+        self._pruefen("")
+
+        # Eine Mindestbreite, bevor gemessen wird: Ein umbrechender Text
+        # in einem schmalen Dialog wird hoch statt breit, und die Höhe
+        # steht dann nicht mehr zur Verfügung.
+        self.setMinimumWidth(zeichen_breit(self, 62))
+        # Und die Größe erst setzen, wenn das Layout durch ist. Qt
+        # schickt das Show-Ereignis zuerst an den Dialog und dann an
+        # seinen Inhalt - wer vorher misst, misst den leeren Rahmen.
+        # Bei 20 und 24 Punkt fehlten so 74 beziehungsweise 177 Punkte
+        # Höhe; gefunden hat das werkzeuge/lesbarkeit.py, nicht ich.
+        QTimer.singleShot(0, self._hoehe_nachziehen)
+
+    @Slot()
+    def _hoehe_nachziehen(self) -> None:
+        self.adjustSize()
+
+    @Slot(str)
+    def _pruefen(self, _text: str = "") -> None:
+        wert = self.feld.text().strip()
+        gut = zugang.sieht_aus_wie_schluessel(wert)
+        self.knoepfe.button(QDialogButtonBox.Ok).setEnabled(gut)
+        if not wert:
+            return
+        if gut:
+            self.hinweis.setText(
+                "Sieht nach einem Schlüssel aus. Ob er gilt, zeigt der "
+                "erste Lauf."
+            )
+        else:
+            self.hinweis.setText(
+                f"Ein Schlüssel beginnt mit »{zugang.VORSILBE}« und ist "
+                "deutlich länger. Bitte vollständig einfügen."
+            )
+
+    def accept(self) -> None:  # noqa: D102
+        zugang.speichern(self.feld.text())
+        super().accept()

@@ -416,3 +416,94 @@ class ZusammenlegenTest(unittest.TestCase):
         )
         self.kartei.zusammenlegen("kategorie", "landschaften", "landschaft")
         self.assertEqual(len(self.kartei.suchen("landschaft")), 1)
+
+
+class ZugangTest(unittest.TestCase):
+    """Der Schlüssel muss auch den Start aus dem Menü überleben."""
+
+    def setUp(self) -> None:
+        import os
+        from bilderkartei import zugang
+
+        self.arbeit = Path(tempfile.mkdtemp(prefix="bk-test-"))
+        self.alt_umgebung = os.environ.pop(zugang.UMGEBUNG, None)
+        self.alt_pfad = os.environ.get("BILDERKARTEI_EINSTELLUNGEN")
+        os.environ["BILDERKARTEI_EINSTELLUNGEN"] = str(self.arbeit)
+
+    def tearDown(self) -> None:
+        import os
+        from bilderkartei import zugang
+
+        os.environ.pop(zugang.UMGEBUNG, None)
+        if self.alt_umgebung is not None:
+            os.environ[zugang.UMGEBUNG] = self.alt_umgebung
+        if self.alt_pfad is None:
+            os.environ.pop("BILDERKARTEI_EINSTELLUNGEN", None)
+        else:
+            os.environ["BILDERKARTEI_EINSTELLUNGEN"] = self.alt_pfad
+        shutil.rmtree(self.arbeit, ignore_errors=True)
+
+    def test_ohne_alles_ist_keiner_da(self):
+        from bilderkartei import zugang
+
+        self.assertFalse(zugang.vorhanden())
+        self.assertIn("nicht hinterlegt", zugang.woher())
+
+    def test_gespeicherter_wird_gefunden(self):
+        from bilderkartei import zugang
+
+        zugang.speichern("sk-ant-" + "x" * 40)
+        self.assertTrue(zugang.vorhanden())
+        self.assertIn("hinterlegt", zugang.woher())
+
+    def test_umgebung_hat_vorrang(self):
+        import os
+        from bilderkartei import zugang
+
+        zugang.speichern("sk-ant-" + "a" * 40)
+        os.environ[zugang.UMGEBUNG] = "sk-ant-" + "b" * 40
+        self.assertTrue(zugang.holen().endswith("b" * 40))
+        self.assertIn("Umgebungsvariable", zugang.woher())
+
+    def test_schluessel_landet_in_der_eigenen_umgebung(self):
+        """Ein Menüstart liest keine Shell-Konfiguration."""
+        import os
+        from bilderkartei import zugang
+
+        zugang.speichern("sk-ant-" + "c" * 40)
+        self.assertNotIn(zugang.UMGEBUNG, os.environ)
+        self.assertTrue(zugang.in_umgebung_legen())
+        self.assertTrue(os.environ[zugang.UMGEBUNG].endswith("c" * 40))
+
+    def test_vorhandene_umgebung_wird_nicht_ueberschrieben(self):
+        import os
+        from bilderkartei import zugang
+
+        os.environ[zugang.UMGEBUNG] = "sk-ant-" + "d" * 40
+        zugang.speichern("sk-ant-" + "e" * 40)
+        self.assertFalse(zugang.in_umgebung_legen())
+        self.assertTrue(os.environ[zugang.UMGEBUNG].endswith("d" * 40))
+
+    def test_datei_ist_nur_fuer_den_benutzer_lesbar(self):
+        import sys
+        from bilderkartei import zugang
+
+        if sys.platform == "win32":
+            self.skipTest("Unter Windows greifen die Profilrechte")
+        ziel = zugang.speichern("sk-ant-" + "f" * 40)
+        self.assertEqual(ziel.stat().st_mode & 0o077, 0, "Andere dürfen nicht lesen")
+
+    def test_tippfehler_faellt_vorher_auf(self):
+        from bilderkartei import zugang
+
+        self.assertTrue(zugang.sieht_aus_wie_schluessel("sk-ant-" + "x" * 40))
+        for falsch in ("", "sk-ant-", "mein-schluessel", "sk-ant-kurz"):
+            with self.subTest(wert=falsch):
+                self.assertFalse(zugang.sieht_aus_wie_schluessel(falsch))
+
+    def test_entfernen_raeumt_auf(self):
+        from bilderkartei import zugang
+
+        zugang.speichern("sk-ant-" + "g" * 40)
+        zugang.entfernen()
+        self.assertFalse(zugang.vorhanden())
