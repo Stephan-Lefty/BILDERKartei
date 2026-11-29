@@ -468,6 +468,27 @@ class Kartei:
             )
         )
 
+    def suchen_alle(self, grenze: int = 500) -> list[sqlite3.Row]:
+        """Die zuletzt aufgenommenen Bilder, ohne Suchbegriff.
+
+        Was das Fenster zeigt, solange niemand etwas eingetippt hat. Die
+        Spalten sind dieselben wie bei `suchen()` – die Liste soll nicht
+        zwei Fälle unterscheiden müssen.
+        """
+        return list(
+            self.verbindung.execute(
+                "SELECT b.id, b.dateityp, b.ist_roh, b.beschreibung_de, "
+                "  k.de AS kategorie_de, k.en AS kategorie_en, "
+                "  (SELECT f.pfad FROM fundort f WHERE f.bild_id = b.id "
+                "    ORDER BY f.fehlt_seit IS NOT NULL, f.id LIMIT 1) AS pfad, "
+                "  (SELECT COUNT(*) FROM fundort f WHERE f.bild_id = b.id) AS orte "
+                "FROM bild b "
+                "LEFT JOIN kategorie k ON k.id = b.kategorie_id "
+                "ORDER BY b.id DESC LIMIT ?",
+                (grenze,),
+            )
+        )
+
     def tags_von(self, bild_id: int) -> list[tuple[str, str]]:
         """Die Schlagwörter eines Bildes, deutsch und englisch."""
         return [

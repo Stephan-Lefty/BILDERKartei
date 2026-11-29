@@ -1,0 +1,224 @@
+"""Jedes Fenster bei jeder Schriftgröße auf abgeschnittenen Text prüfen.
+
+    QT_QPA_PLATFORM=offscreen python3 werkzeuge/lesbarkeit.py
+
+Der Anlass steht in der Entstehungsgeschichte: Der Knopf »Im
+Bildbearbeitungsprogramm öffnen« kam als »n Bildbearbeitungsprogramm
+öffne« heraus. Aufgefallen ist das nur, weil ich zufällig auf ein Bild
+des Fensters geschaut habe – im Quelltext sieht so etwas tadellos aus.
+
+Geprüft wird bei **9 bis 24 Punkt**. Das ist der eigentliche Zweck: Die
+meisten Befunde treten erst bei vergrößerter Schrift auf, also genau bei
+denen, die sie vergrößert haben, weil sie sonst schlecht lesen. Wer nur
+in der Vorgabegröße hinsieht, prüft die Oberfläche der anderen nicht.
+
+**Was dieses Werkzeug nicht findet, ist damit nicht in Ordnung.** Qt
+meldet offscreen »does not support propagateSizeHints«; Fenstergrößen
+sind dort nicht verlässlich zu messen. Was es findet, ist echt – was es
+auslässt, nennt es am Ende ausdrücklich.
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+WURZEL = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(WURZEL))
+
+from PySide6.QtGui import QFont, QFontMetrics  # noqa: E402
+from PySide6.QtWidgets import (  # noqa: E402
+    QApplication,
+    QComboBox,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QWidget,
+)
+
+#: Die Schriftgrößen, die durchgespielt werden.
+GROESSEN = (9, 12, 16, 20, 24)
+
+#: So viele Punkte Fehlbreite werden hingenommen. Qt rundet beim Messen,
+#: und ein Punkt Unterschied ist keiner.
+TOLERANZ = 2
+
+
+@dataclass
+class Befund:
+    fenster: str
+    groesse: int
+    bauteil: str
+    text: str
+    hat: int
+    braucht: int
+
+    def __str__(self) -> str:
+        knapp = self.text if len(self.text) <= 45 else self.text[:42] + "…"
+        return (
+            f"  {self.fenster} @ {self.groesse}pt · {self.bauteil}: "
+            f"»{knapp}« hat {self.hat} Punkte, braucht {self.braucht}"
+        )
+
+
+def _bauplaene(kartei_datei: Path):
+    """Jedes Fenster der Oberfläche, mit dem Weg, es zu bauen.
+
+    Eine Tabelle und kein Programm: Ein neues Fenster ohne Eintrag hier
+    wird nie geprüft, und das fällt niemandem auf. Der Test in
+    `tests/test_lesbarkeit.py` zählt deshalb nach, ob die Tabelle
+    vollständig ist.
+    """
+    from bilderkartei import bildbearbeitung
+    from bilderkartei.ui.hauptfenster import Hauptfenster
+    from bilderkartei.ui.programmwahl import ProgrammWahl
+
+    return {
+        "Hauptfenster": lambda: Hauptfenster(kartei_datei),
+        "ProgrammWahl (leer)": lambda: ProgrammWahl(bildbearbeitung.Wahl()),
+        "ProgrammWahl (gefüllt)": lambda: ProgrammWahl(bildbearbeitung.vorschlag()),
+    }
+
+
+def _pruefen(fenster: QWidget, name: str, groesse: int) -> tuple[list[Befund], int]:
+    """Alle Bauteile messen. Gibt Befunde und die Zahl der Ausgelassenen zurück."""
+    befunde: list[Befund] = []
+    ausgelassen = 0
+    for bauteil in fenster.findChildren(QWidget):
+        if not bauteil.isVisible() and bauteil.parent() is not None:
+            # Versteckte Felder tragen die Breite, die das Layout ihnen
+            # zugeteilt hat, während ihr Platz belegt war - sie zu messen
+            # meldet Fehler, die im Betrieb nicht auftreten.
+            ausgelassen += 1
+            continue
+        if bauteil.width() <= 1 or bauteil.height() <= 1:
+            # Noch keine Geometrie zugeteilt. Ein Bauteil mit null Punkten
+            # Höhe ist kein Befund, sondern ein Messfehler - und der erste
+            # Lauf dieses Werkzeugs hat genau deshalb fünf Fehler gemeldet,
+            # die es nicht gab.
+            ausgelassen += 1
+            continue
+        befund = _bauteil_pruefen(bauteil, name, groesse)
+        if befund is not None:
+            befunde.append(befund)
+    return befunde, ausgelassen
+
+
+def _bauteil_pruefen(bauteil: QWidget, name: str, groesse: int) -> Befund | None:
+    metrik = QFontMetrics(bauteil.font())
+
+    if isinstance(bauteil, QPushButton) and bauteil.text():
+        # Qt rechnet den Rahmen über sizeHint mit ein; die reine
+        # Textbreite wäre zu großzügig und meldete nichts.
+        braucht = bauteil.sizeHint().width()
+        if bauteil.width() + TOLERANZ < braucht:
+            return Befund(name, groesse, "Knopf", bauteil.text(), bauteil.width(), braucht)
+
+    elif isinstance(bauteil, QComboBox):
+        for reihe in range(bauteil.count()):
+            braucht = metrik.horizontalAdvance(bauteil.itemText(reihe)) + 30
+            if bauteil.width() + TOLERANZ < braucht:
+                return Befund(
+                    name, groesse, "Auswahlfeld", bauteil.itemText(reihe),
+                    bauteil.width(), braucht,
+                )
+
+    elif isinstance(bauteil, QLineEdit):
+        inhalt = bauteil.text() or bauteil.placeholderText()
+        if inhalt:
+            braucht = metrik.horizontalAdvance(inhalt) + 20
+            # Ein Platzhalter darf abschneiden – er ist ein Beispiel, kein
+            # Inhalt. Gemeldet wird nur, wenn es eng genug für echten Text
+            # wird: unter zwanzig Zeichen Platz.
+            if bauteil.width() < metrik.averageCharWidth() * 20:
+                return Befund(
+                    name, groesse, "Eingabefeld", inhalt, bauteil.width(), braucht
+                )
+
+    elif isinstance(bauteil, QLabel) and bauteil.text() and not bauteil.pixmap():
+        if bauteil.wordWrap():
+            # Umbrechender Text: Passt die zugeteilte Höhe zu dem, was er
+            # bei dieser Breite braucht?
+            braucht = bauteil.heightForWidth(bauteil.width())
+            if braucht > 0 and bauteil.height() + TOLERANZ < braucht:
+                return Befund(
+                    name, groesse, "Fließtext (Höhe)", bauteil.text(),
+                    bauteil.height(), braucht,
+                )
+        else:
+            braucht = metrik.horizontalAdvance(bauteil.text())
+            if bauteil.width() + TOLERANZ < braucht:
+                return Befund(
+                    name, groesse, "Beschriftung", bauteil.text(),
+                    bauteil.width(), braucht,
+                )
+    return None
+
+
+def lauf() -> tuple[list[Befund], int]:
+    """Alle Fenster bei allen Größen durchspielen."""
+    anwendung = QApplication.instance() or QApplication([])
+    alle: list[Befund] = []
+    ausgelassen = 0
+
+    with tempfile.TemporaryDirectory(prefix="lesbarkeit-") as arbeit:
+        kartei_datei = Path(arbeit) / "kartei.sqlite"
+        for groesse in GROESSEN:
+            schrift = QFont(anwendung.font())
+            schrift.setPointSize(groesse)
+            anwendung.setFont(schrift)
+
+            for name, bauen in _bauplaene(kartei_datei).items():
+                fenster = bauen()
+                fenster.show()
+                # Mehrfach: Das Layout teilt die Geometrie erst nach dem
+                # Show-Ereignis zu, und verzögerte Aufbauten (QTimer mit
+                # null Millisekunden) laufen erst im nächsten Durchgang.
+                for _ in range(3):
+                    anwendung.processEvents()
+                if fenster.layout() is not None:
+                    fenster.layout().activate()
+                anwendung.processEvents()
+                gefunden, uebergangen = _pruefen(fenster, name, groesse)
+                alle.extend(gefunden)
+                ausgelassen += uebergangen
+                # hide() statt close(): Ein Fenster kann das Schließen mit
+                # einer Rückfrage beantworten, und ein Messwerkzeug sieht
+                # an, es bedient nicht.
+                fenster.hide()
+                if hasattr(fenster, "werkstatt"):
+                    fenster.werkstatt.anhalten()
+                    fenster.werkstatt.wait(1000)
+                if hasattr(fenster, "kartei"):
+                    fenster.kartei.schliessen()
+                anwendung.processEvents()
+    return alle, ausgelassen
+
+
+def main() -> int:
+    befunde, ausgelassen = lauf()
+    anzahl_fenster = 3
+    print(
+        f"{anzahl_fenster} Fenster bei {len(GROESSEN)} Schriftgrößen "
+        f"({', '.join(f'{g}pt' for g in GROESSEN)}) geprüft.\n"
+    )
+    if befunde:
+        print(f"{len(befunde)} Befunde:\n")
+        for befund in befunde:
+            print(befund)
+    else:
+        print("Nichts abgeschnitten.")
+
+    print(
+        f"\nAusgelassen: {ausgelassen} Bauteile (versteckt oder ohne zugeteilte "
+        "Geometrie). Nicht geprüft: Fenstergrößen – offscreen meldet Qt "
+        "»does not support propagateSizeHints« – und alles, was erst nach "
+        "einer Bedienung erscheint."
+    )
+    return 1 if befunde else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

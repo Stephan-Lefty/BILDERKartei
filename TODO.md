@@ -8,12 +8,12 @@ Offene Punkte für BILDERKartei. Erledigtes wandert ins
 1. **`verschlagwortung.py`** – Claude-API, Schema mit zweisprachigen
    Tagpaaren, Kostenschätzung vor dem Start. Einzelabfrage über
    `messages.parse()`, Batch-Weg für den Erstlauf (halber Preis).
-2. **Das Fenster.** Ein Fenster, PySide6: Ordner wählen, Bilder suchen,
-   Kosten sehen, verschlagworten, nach Tags durchsuchen, im
-   Bildbearbeitungsprogramm öffnen.
-3. **`werkzeuge/lesbarkeit.py`** aus MailBurg übernehmen – prüft jedes
-   Fenster bei 9 bis 24 pt auf abgeschnittenen Text. Gehört in die CI,
-   nicht in die Erinnerung.
+   Braucht den API-Schlüssel; bis dahin gegen einen nachgestellten
+   Dienst.
+2. **Der Knopf »Verschlagworten«** im Fenster, samt der Kostenanzeige
+   davor. Das Fenster steht, dieser eine Weg fehlt noch.
+3. **Tests für die Oberfläche** – bisher ist sie nur durch
+   `lesbarkeit.py` und von Hand geprüft.
 4. **CI-Workflow**, AppStream, Desktop-Datei, README in beiden Sprachen.
 
 ## Offen und noch nicht entschieden

@@ -1,0 +1,621 @@
+"""Das Fenster – alles an einer Stelle.
+
+Gebaut für jemanden, der fotografiert und nicht programmiert. Daraus
+folgen ein paar Dinge, die hier bewusst anders sind als in einem
+Entwicklerwerkzeug:
+
+**Keine Fachbegriffe.** Es heißt »Ordner hinzufügen«, nicht »Quelle
+einbinden«; »Bilder durchsehen«, nicht »Index aufbauen«. Niemand soll
+raten müssen, was ein Knopf tut.
+
+**Was Geld kostet, steht vorher da.** Verschlagworten kostet an der
+Bilderkennung echtes Geld. Die Zahl erscheint, bevor der Knopf etwas
+auslöst – nicht in einer Abrechnung hinterher.
+
+**Ein Fenster.** Keine Reiter, keine Assistenten, keine Unterfenster für
+den Alltag. Links die Schlagwörter, in der Mitte die Bilder, rechts das
+ausgewählte Bild.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QSize, QTimer, Slot
+from PySide6.QtGui import QAction, QImage, QKeySequence, QPixmap
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QSplitter,
+    QStatusBar,
+    QToolBar,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .. import PROGRAMM, bildbearbeitung, pfade, werkzeuge
+from ..datenbank import Kartei
+from . import vorschaubilder
+from .arbeit import Bilanz, OrdnerLesen
+from .bausteine import (
+    ENG,
+    NORMAL,
+    WEIT,
+    Eingabefeld,
+    Fliesstext,
+    Ueberschrift,
+    ist_dunkel,
+    stilvorlage,
+    zeichen_breit,
+    zeilen_hoch,
+)
+
+#: Rolle, unter der die Bildkennung am Listeneintrag hängt.
+BILD_ID = Qt.UserRole + 1
+PFAD = Qt.UserRole + 2
+IST_ROH = Qt.UserRole + 3
+
+#: So viele Treffer werden angezeigt. Darüber hinaus zu zeichnen bringt
+#: niemandem etwas – wer mehr als fünfhundert Bilder auf einmal sieht,
+#: sucht nicht, sondern blättert.
+TREFFER_GRENZE = 500
+
+
+class Hauptfenster(QMainWindow):
+    """Das einzige Fenster des Programms."""
+
+    def __init__(self, kartei_datei: Path | None = None) -> None:
+        super().__init__()
+        self.kartei_datei = kartei_datei or pfade.kartei_datei()
+        self.kartei = Kartei.oeffnen(self.kartei_datei)
+        self.wahl = bildbearbeitung.laden()
+        self.leser: OrdnerLesen | None = None
+        self.speicher = vorschaubilder.Speicher()
+
+        self.setWindowTitle(PROGRAMM)
+        self._bauen()
+        self._stil_setzen()
+        self._groesse_setzen()
+
+        self.werkstatt = vorschaubilder.Werkstatt(self)
+        self.werkstatt.fertig.connect(self._vorschaubild_eingetroffen)
+        self.werkstatt.start()
+
+        # Erst zeichnen, dann arbeiten: Ein Aufruf vor der Ereignisschleife
+        # zeigt ein leeres Fenster, solange die Abfrage läuft.
+        QTimer.singleShot(0, self._erststart)
+
+    # -- Aufbau ------------------------------------------------------------
+
+    def _bauen(self) -> None:
+        self._werkzeugleiste_bauen()
+
+        teiler = QSplitter(Qt.Horizontal)
+        teiler.addWidget(self._schlagwortspalte())
+        teiler.addWidget(self._bilderspalte())
+        teiler.addWidget(self._einzelspalte())
+        teiler.setStretchFactor(0, 0)
+        teiler.setStretchFactor(1, 1)
+        teiler.setStretchFactor(2, 0)
+        teiler.setChildrenCollapsible(False)
+        self.teiler = teiler
+        self.setCentralWidget(teiler)
+
+        self.setStatusBar(QStatusBar())
+        self.fortschritt = QProgressBar()
+        self.fortschritt.setRange(0, 0)  # unbestimmt: wir kennen die Zahl nicht
+        self.fortschritt.setMaximumWidth(zeichen_breit(self, 20))
+        self.fortschritt.hide()
+        self.statusBar().addPermanentWidget(self.fortschritt)
+
+    def _werkzeugleiste_bauen(self) -> None:
+        leiste = QToolBar("Hauptleiste")
+        leiste.setMovable(False)
+        self.addToolBar(leiste)
+
+        self.tat_ordner = QAction("Ordner hinzufügen …", self)
+        self.tat_ordner.setToolTip(
+            "Einen Ordner mit Fotos aufnehmen. Die Bilder bleiben, wo sie sind."
+        )
+        self.tat_ordner.triggered.connect(self._ordner_waehlen)
+        leiste.addAction(self.tat_ordner)
+
+        self.tat_erneut = QAction("Erneut durchsehen", self)
+        self.tat_erneut.setToolTip("Bekannte Ordner nach neuen Bildern absuchen")
+        self.tat_erneut.triggered.connect(self._alle_ordner_lesen)
+        leiste.addAction(self.tat_erneut)
+
+        self.tat_abbrechen = QAction("Anhalten", self)
+        self.tat_abbrechen.triggered.connect(self._abbrechen)
+        self.tat_abbrechen.setVisible(False)
+        leiste.addAction(self.tat_abbrechen)
+
+        leiste.addSeparator()
+
+        self.tat_programm = QAction("Bildbearbeitung wählen …", self)
+        self.tat_programm.triggered.connect(self._programm_waehlen)
+        leiste.addAction(self.tat_programm)
+
+    def _schlagwortspalte(self) -> QWidget:
+        rahmen = QFrame()
+        rahmen.setObjectName("Bereich")
+        lage = QVBoxLayout(rahmen)
+        lage.setContentsMargins(*[zeichen_breit(self, ENG)] * 4)
+
+        lage.addWidget(Ueberschrift("Schlagwörter"))
+        self.schlagwortliste = QListWidget()
+        self.schlagwortliste.setAlternatingRowColors(True)
+        self.schlagwortliste.itemClicked.connect(self._schlagwort_angeklickt)
+        lage.addWidget(self.schlagwortliste)
+
+        hinweis = Fliesstext(
+            "Zum Suchen anklicken. Die Liste zeigt die häufigsten zuerst.",
+            leise=True,
+        )
+        lage.addWidget(hinweis)
+        rahmen.setMinimumWidth(zeichen_breit(self, 24))
+        return rahmen
+
+    def _bilderspalte(self) -> QWidget:
+        behaelter = QWidget()
+        lage = QVBoxLayout(behaelter)
+        lage.setContentsMargins(*[zeichen_breit(self, ENG)] * 4)
+
+        suchzeile = QHBoxLayout()
+        self.suchfeld = Eingabefeld()
+        self.suchfeld.setPlaceholderText("Wonach suchen Sie? Zum Beispiel: Berge, Hund, Rechnung")
+        self.suchfeld.returnPressed.connect(self._suchen)
+        self.suchfeld.textChanged.connect(self._suche_geplant)
+        suchzeile.addWidget(self.suchfeld, 1)
+        knopf = QPushButton("Suchen")
+        knopf.setObjectName("Haupt")
+        knopf.clicked.connect(self._suchen)
+        suchzeile.addWidget(knopf)
+        lage.addLayout(suchzeile)
+
+        self.bilderliste = QListWidget()
+        self.bilderliste.setViewMode(QListWidget.IconMode)
+        self.bilderliste.setIconSize(QSize(vorschaubilder.KANTE, vorschaubilder.KANTE))
+        self.bilderliste.setResizeMode(QListWidget.Adjust)
+        self.bilderliste.setMovement(QListWidget.Static)
+        self.bilderliste.setSpacing(zeichen_breit(self, ENG))
+        self.bilderliste.setUniformItemSizes(True)
+        self.bilderliste.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.bilderliste.currentItemChanged.connect(self._bild_gewaehlt)
+        self.bilderliste.itemActivated.connect(self._bild_oeffnen)
+        self.bilderliste.verticalScrollBar().valueChanged.connect(self._sichtbares_nachladen)
+        lage.addWidget(self.bilderliste, 1)
+
+        self.trefferzeile = Fliesstext("", leise=True)
+        lage.addWidget(self.trefferzeile)
+        return behaelter
+
+    def _einzelspalte(self) -> QWidget:
+        rahmen = QFrame()
+        rahmen.setObjectName("Bereich")
+        lage = QVBoxLayout(rahmen)
+        lage.setContentsMargins(*[zeichen_breit(self, NORMAL)] * 4)
+        lage.setSpacing(zeichen_breit(self, ENG))
+
+        self.grossbild = QLabel()
+        self.grossbild.setAlignment(Qt.AlignCenter)
+        self.grossbild.setMinimumHeight(zeilen_hoch(self, 12))
+        lage.addWidget(self.grossbild)
+
+        self.dateiname = Fliesstext("")
+        schrift = self.dateiname.font()
+        schrift.setBold(True)
+        self.dateiname.setFont(schrift)
+        lage.addWidget(self.dateiname)
+
+        self.bildangaben = Fliesstext("", leise=True)
+        lage.addWidget(self.bildangaben)
+
+        lage.addWidget(Ueberschrift("Schlagwörter"))
+        self.bildtags = Fliesstext("")
+        lage.addWidget(self.bildtags)
+
+        lage.addStretch(1)
+
+        # Der Knopf nennt das Programm, in dem das Bild aufgeht. »Im
+        # Bildbearbeitungsprogramm öffnen« stand im ersten Entwurf da und
+        # wurde zu »n Bildbearbeitungsprogramm öffne« abgeschnitten - und
+        # es sagt auch weniger: Wer »In darktable öffnen« liest, weiß,
+        # was gleich passiert.
+        self.knopf_oeffnen = QPushButton("Bild öffnen")
+        self.knopf_oeffnen.setObjectName("Haupt")
+        self.knopf_oeffnen.clicked.connect(self._bild_oeffnen)
+        self.knopf_oeffnen.setEnabled(False)
+        lage.addWidget(self.knopf_oeffnen)
+
+        self.knopf_ordner = QPushButton("Ordner anzeigen")
+        self.knopf_ordner.clicked.connect(self._ordner_anzeigen)
+        self.knopf_ordner.setEnabled(False)
+        lage.addWidget(self.knopf_ordner)
+
+        # Die Spalte muss mindestens so breit sein wie ihr breitester
+        # Knopf, sonst schneidet Qt die Beschriftung ab.
+        rahmen.setMinimumWidth(
+            max(
+                zeichen_breit(self, 30),
+                self.knopf_oeffnen.sizeHint().width() + zeichen_breit(self, WEIT * 2),
+            )
+        )
+        return rahmen
+
+    def _oeffnen_knopf_beschriften(self) -> None:
+        """Den Knopftext an das gewählte Programm anpassen."""
+        eintrag = self.bilderliste.currentItem()
+        ist_roh = bool(eintrag.data(IST_ROH)) if eintrag is not None else False
+        programm = self.wahl.passend_fuer(ist_roh)
+        if programm is None:
+            self.knopf_oeffnen.setText("Bildbearbeitung wählen …")
+            self.knopf_oeffnen.setToolTip(
+                "Es ist noch kein Programm eingerichtet, mit dem Bilder geöffnet werden."
+            )
+        else:
+            self.knopf_oeffnen.setText(f"In {programm.name} öffnen")
+            self.knopf_oeffnen.setToolTip(
+                f"Öffnet die Originaldatei in {programm.name}."
+            )
+
+    def _stil_setzen(self) -> None:
+        self.setStyleSheet(stilvorlage(ist_dunkel(self)))
+
+    def _groesse_setzen(self) -> None:
+        """Die Anfangsgröße aus der Schrift rechnen, nicht raten.
+
+        Eine feste Punktzahl sitzt bei jeder anderen Schriftgröße falsch -
+        und die lässt sich auf jedem System einstellen.
+        """
+        self.resize(zeichen_breit(self, 150), zeilen_hoch(self, 40))
+        breiten = [zeichen_breit(self, 26), zeichen_breit(self, 80), zeichen_breit(self, 36)]
+        self.teiler.setSizes(breiten)
+
+    # -- Erststart und Zustand ---------------------------------------------
+
+    @Slot()
+    def _erststart(self) -> None:
+        self._zahlen_anzeigen()
+        self._schlagwoerter_laden()
+        self._suchen()
+        if not werkzeuge.exiftool_da():
+            self._exiftool_fehlt_melden()
+        if not self.wahl.eingerichtet:
+            vorschlag = bildbearbeitung.vorschlag()
+            if vorschlag.programm is not None:
+                self.wahl = vorschlag
+                self.statusBar().showMessage(
+                    f"Bilder werden in {vorschlag.programm.name} geöffnet. "
+                    "Änderbar über »Bildbearbeitung wählen«.",
+                    8000,
+                )
+        self._oeffnen_knopf_beschriften()
+
+    def _exiftool_fehlt_melden(self) -> None:
+        """Sagen, was fehlt und wie es nachzurüsten ist – ohne es zu tun."""
+        weg = werkzeuge.EXIFTOOL.weg_fuer_dieses_system()
+        text = (
+            "Für Rohdateien Ihrer Kamera (CR3, NEF, ARW, RAF und ähnliche) "
+            "wird das Programm exiftool gebraucht. Ohne es verarbeitet "
+            f"{PROGRAMM} nur JPEG, PNG und vergleichbare Formate.\n\n"
+        )
+        if weg is not None:
+            # Der Befehl steht auf einer eigenen Zeile ohne Satzzeichen
+            # dahinter. Ein mitkopiertes Komma hat anderswo schon eine
+            # Installation scheitern lassen.
+            text += "So rüsten Sie es nach:\n\n" + weg.befehl
+            if not weg.geprueft:
+                text += "\n\n(Dieser Befehl wurde auf diesem System nicht erprobt.)"
+        else:
+            text += "Bitte installieren Sie exiftool über Ihre Paketverwaltung."
+        QMessageBox.information(self, "Ein Zusatzprogramm fehlt", text)
+
+    def _zahlen_anzeigen(self) -> None:
+        z = self.kartei.zahlen()
+        if z.bilder == 0:
+            self.statusBar().showMessage(
+                "Noch keine Bilder in der Kartei. Fangen Sie mit »Ordner hinzufügen« an."
+            )
+            return
+        teile = [f"{z.bilder} Bilder"]
+        if z.fundorte > z.bilder:
+            teile.append(f"an {z.fundorte} Stellen")
+        teile.append(f"{z.verschlagwortet} verschlagwortet")
+        if z.offen:
+            teile.append(f"{z.offen} offen")
+        if z.fehlend:
+            teile.append(f"{z.fehlend} nicht auffindbar")
+        self.statusBar().showMessage(" · ".join(teile))
+
+    def _schlagwoerter_laden(self) -> None:
+        self.schlagwortliste.clear()
+        for zeile in self.kartei.haeufige_tags(60):
+            eintrag = QListWidgetItem(f"{zeile['de']}  ({zeile['anzahl']})")
+            eintrag.setData(Qt.UserRole, zeile["de"])
+            eintrag.setToolTip(f"englisch: {zeile['en']}")
+            self.schlagwortliste.addItem(eintrag)
+
+    # -- Ordner einlesen ---------------------------------------------------
+
+    @Slot()
+    def _ordner_waehlen(self) -> None:
+        ordner = QFileDialog.getExistingDirectory(
+            self, "Welchen Ordner mit Fotos möchten Sie aufnehmen?", str(Path.home())
+        )
+        if ordner:
+            self._ordner_lesen(Path(ordner))
+
+    @Slot()
+    def _alle_ordner_lesen(self) -> None:
+        bekannte = self.kartei.ordner()
+        if not bekannte:
+            QMessageBox.information(
+                self,
+                "Noch kein Ordner",
+                "Es wurde noch kein Ordner aufgenommen. "
+                "Bitte zuerst »Ordner hinzufügen« benutzen.",
+            )
+            return
+        self._ordner_lesen(Path(bekannte[0]["pfad"]))
+
+    def _ordner_lesen(self, ordner: Path) -> None:
+        if self.leser is not None and self.leser.isRunning():
+            return
+        self._arbeit_anzeigen(True)
+        self.statusBar().showMessage(f"{ordner} wird durchgesehen …")
+        self.leser = OrdnerLesen(ordner, self.kartei_datei, parent=self)
+        # Methoden, keine Lambdas: Qt kann einem Lambda keinen Faden
+        # zuordnen und ruft es im Arbeitsfaden auf.
+        self.leser.fortschritt.connect(self._lesefortschritt)
+        self.leser.fertig.connect(self._lesen_fertig)
+        self.leser.gescheitert.connect(self._lesen_gescheitert)
+        self.leser.start()
+
+    def _arbeit_anzeigen(self, laeuft: bool) -> None:
+        self.fortschritt.setVisible(laeuft)
+        self.tat_abbrechen.setVisible(laeuft)
+        self.tat_ordner.setEnabled(not laeuft)
+        self.tat_erneut.setEnabled(not laeuft)
+
+    @Slot()
+    def _abbrechen(self) -> None:
+        if self.leser is not None:
+            self.leser.abbrechen()
+            self.statusBar().showMessage("Wird angehalten …")
+
+    @Slot(int, int, str)
+    def _lesefortschritt(self, gefunden: int, neu: int, name: str) -> None:
+        self.statusBar().showMessage(f"{gefunden} Bilder angesehen, {neu} neu · {name}")
+
+    @Slot(object)
+    def _lesen_fertig(self, bilanz: Bilanz) -> None:
+        self._arbeit_anzeigen(False)
+        self.statusBar().showMessage(bilanz.als_satz(), 10000)
+        self._schlagwoerter_laden()
+        self._suchen()
+
+    @Slot(str)
+    def _lesen_gescheitert(self, grund: str) -> None:
+        self._arbeit_anzeigen(False)
+        QMessageBox.warning(
+            self,
+            "Der Durchlauf wurde abgebrochen",
+            f"Beim Durchsehen des Ordners ist etwas schiefgegangen:\n\n{grund}",
+        )
+        self._zahlen_anzeigen()
+
+    # -- Suchen ------------------------------------------------------------
+
+    @Slot(str)
+    def _suche_geplant(self, _text: str) -> None:
+        """Nach dem Tippen kurz warten, statt bei jedem Zeichen zu suchen."""
+        if not hasattr(self, "_suchuhr"):
+            self._suchuhr = QTimer(self)
+            self._suchuhr.setSingleShot(True)
+            self._suchuhr.timeout.connect(self._suchen)
+        self._suchuhr.start(300)
+
+    @Slot()
+    def _suchen(self) -> None:
+        wort = self.suchfeld.text().strip()
+        if wort:
+            treffer = self.kartei.suchen(wort, TREFFER_GRENZE)
+        else:
+            treffer = self.kartei.suchen_alle(TREFFER_GRENZE)
+        self._treffer_zeigen(treffer, wort)
+
+    def _treffer_zeigen(self, treffer, wort: str) -> None:
+        self.bilderliste.clear()
+        for zeile in treffer:
+            pfad = zeile["pfad"]
+            eintrag = QListWidgetItem(Path(pfad).name if pfad else "(nicht auffindbar)")
+            eintrag.setData(BILD_ID, zeile["id"])
+            eintrag.setData(PFAD, pfad)
+            eintrag.setData(IST_ROH, bool(zeile["ist_roh"]))
+            eintrag.setToolTip(pfad or "")
+            bereit = self.speicher.holen(zeile["id"])
+            eintrag.setIcon(bereit if bereit else vorschaubilder.platzhalter())
+            self.bilderliste.addItem(eintrag)
+
+        anzahl = len(treffer)
+        if wort and anzahl == 0:
+            self.trefferzeile.setText(
+                f"Zu »{wort}« wurde nichts gefunden. "
+                "Vielleicht ist der Ordner noch nicht verschlagwortet?"
+            )
+        elif anzahl >= TREFFER_GRENZE:
+            self.trefferzeile.setText(
+                f"Die ersten {anzahl} Bilder. Suchen Sie genauer, um weniger zu sehen."
+            )
+        elif wort:
+            self.trefferzeile.setText(f"{anzahl} Bilder zu »{wort}«")
+        else:
+            self.trefferzeile.setText(f"{anzahl} Bilder")
+        QTimer.singleShot(0, self._sichtbares_nachladen)
+
+    @Slot()
+    def _sichtbares_nachladen(self) -> None:
+        """Vorschaubilder nur für das anfordern, was gerade zu sehen ist."""
+        auftraege: list[vorschaubilder.Auftrag] = []
+        sichtbar = self.bilderliste.viewport().rect()
+        for reihe in range(self.bilderliste.count()):
+            eintrag = self.bilderliste.item(reihe)
+            if not sichtbar.intersects(self.bilderliste.visualItemRect(eintrag)):
+                continue
+            bild_id = eintrag.data(BILD_ID)
+            if self.speicher.holen(bild_id) is not None:
+                continue
+            pfad = eintrag.data(PFAD)
+            if pfad:
+                auftraege.append(
+                    vorschaubilder.Auftrag(bild_id, Path(pfad), eintrag.data(IST_ROH))
+                )
+        self.werkstatt.anfordern(auftraege)
+
+    @Slot(int, QImage)
+    def _vorschaubild_eingetroffen(self, bild_id: int, bild: QImage) -> None:
+        pixmap = QPixmap.fromImage(bild).scaled(
+            vorschaubilder.KANTE,
+            vorschaubilder.KANTE,
+            Qt.KeepAspectRatio,
+            Qt.SmoothTransformation,
+        )
+        self.speicher.legen(bild_id, pixmap)
+        for reihe in range(self.bilderliste.count()):
+            eintrag = self.bilderliste.item(reihe)
+            if eintrag.data(BILD_ID) == bild_id:
+                eintrag.setIcon(pixmap)
+                break
+        aktuell = self.bilderliste.currentItem()
+        if aktuell is not None and aktuell.data(BILD_ID) == bild_id:
+            self._grossbild_setzen(pixmap)
+
+    @Slot(QListWidgetItem)
+    def _schlagwort_angeklickt(self, eintrag: QListWidgetItem) -> None:
+        self.suchfeld.setText(eintrag.data(Qt.UserRole))
+        self._suchen()
+
+    # -- Einzelnes Bild ----------------------------------------------------
+
+    @Slot()
+    def _bild_gewaehlt(self, eintrag: QListWidgetItem | None, _vorher=None) -> None:
+        if eintrag is None:
+            self.knopf_oeffnen.setEnabled(False)
+            self.knopf_ordner.setEnabled(False)
+            self.grossbild.clear()
+            self.dateiname.setText("")
+            self.bildangaben.setText("")
+            self.bildtags.setText("")
+            self._oeffnen_knopf_beschriften()
+            return
+
+        bild_id = eintrag.data(BILD_ID)
+        pfad = eintrag.data(PFAD)
+        vorhanden = bool(pfad) and Path(pfad).is_file()
+        self.knopf_oeffnen.setEnabled(vorhanden)
+        self.knopf_ordner.setEnabled(vorhanden)
+
+        self.dateiname.setText(Path(pfad).name if pfad else "(nicht auffindbar)")
+        orte = self.kartei.pfade_von(bild_id)
+        angaben = [str(Path(pfad).parent) if pfad else ""]
+        if len(orte) > 1:
+            angaben.append(f"Dieses Bild liegt an {len(orte)} Stellen.")
+        if not vorhanden and pfad:
+            angaben.append("Die Datei ist zurzeit nicht erreichbar.")
+        self.bildangaben.setText("\n".join(t for t in angaben if t))
+
+        tags = self.kartei.tags_von(bild_id)
+        if tags:
+            self.bildtags.setText(
+                ", ".join(de for de, _ in tags)
+                + "\n"
+                + ", ".join(en for _, en in tags)
+            )
+        else:
+            self.bildtags.setText("Noch nicht verschlagwortet.")
+
+        bereit = self.speicher.holen(bild_id)
+        if bereit is not None:
+            self._grossbild_setzen(bereit)
+        else:
+            self.grossbild.clear()
+        self._oeffnen_knopf_beschriften()
+
+    def _grossbild_setzen(self, bild: QPixmap) -> None:
+        platz = self.grossbild.size()
+        self.grossbild.setPixmap(
+            bild.scaled(platz, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        )
+
+    @Slot()
+    def _bild_oeffnen(self) -> None:
+        eintrag = self.bilderliste.currentItem()
+        if eintrag is None:
+            return
+        pfad = eintrag.data(PFAD)
+        if not pfad:
+            return
+        programm = self.wahl.passend_fuer(bool(eintrag.data(IST_ROH)))
+        if programm is None:
+            self._programm_waehlen()
+            programm = self.wahl.passend_fuer(bool(eintrag.data(IST_ROH)))
+            if programm is None:
+                return
+        try:
+            bildbearbeitung.oeffnen(programm, Path(pfad))
+        except bildbearbeitung.NichtGestartet as fehler:
+            QMessageBox.warning(self, "Öffnen nicht möglich", str(fehler))
+        else:
+            self.statusBar().showMessage(
+                f"{Path(pfad).name} wird in {programm.name} geöffnet.", 5000
+            )
+
+    @Slot()
+    def _ordner_anzeigen(self) -> None:
+        """Den Ordner im Dateimanager des Systems öffnen."""
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtCore import QUrl
+
+        eintrag = self.bilderliste.currentItem()
+        if eintrag is None or not eintrag.data(PFAD):
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(eintrag.data(PFAD)).parent)))
+
+    @Slot()
+    def _programm_waehlen(self) -> None:
+        from .programmwahl import ProgrammWahl
+
+        dialog = ProgrammWahl(self.wahl, self)
+        if dialog.exec():
+            self.wahl = dialog.ergebnis()
+            bildbearbeitung.speichern(self.wahl)
+            name = self.wahl.programm.name if self.wahl.programm else "keinem Programm"
+            self.statusBar().showMessage(f"Bilder werden in {name} geöffnet.", 5000)
+            self._oeffnen_knopf_beschriften()
+
+    # -- Zumachen ----------------------------------------------------------
+
+    def closeEvent(self, ereignis) -> None:  # noqa: N802
+        """Alles ordentlich beenden.
+
+        Fäden anhalten und die Kartei schließen, bevor das Fenster
+        verschwindet - sonst bleibt unter Windows die Datei gesperrt und
+        ein zweiter Start findet eine belegte Kartei vor.
+        """
+        if self.leser is not None and self.leser.isRunning():
+            self.leser.abbrechen()
+            self.leser.wait(3000)
+        self.werkstatt.anhalten()
+        self.werkstatt.wait(2000)
+        self.kartei.schliessen()
+        super().closeEvent(ereignis)
