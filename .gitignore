@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+
+# Die Kartei selbst gehört nie ins Repository – sie enthält Pfade zu
+# echten Bildern und damit Rückschlüsse auf private Daten.
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+sicherungen/
+
+# Arbeitsstände der Oberfläche
+.pytest_cache/
+.mypy_cache/
