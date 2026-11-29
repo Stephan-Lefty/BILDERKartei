@@ -171,6 +171,27 @@ def _zeit_vereinheitlichen(roh: str) -> str:
     return f"{datum} {rest}".strip()
 
 
+def kameraname(hersteller: str, modell: str) -> str:
+    """Hersteller und Modell zu einem Namen zusammenziehen.
+
+    An einer Stelle, weil es zwei Wege hierher gibt – Pillow für JPEG,
+    exiftool für Rohdaten. Lieferten sie Verschiedenes, stünde dieselbe
+    Kamera als zwei Schlagwörter in der Kartei. Genau das ist passiert:
+    »ILCE-6600« aus exiftool neben »sony ilce-6600« aus Pillow.
+
+    Zwei Eigenheiten der EXIF-Felder werden dabei geglättet:
+    Füllzeichen innerhalb der Werte (»DJI␣␣␣␣␣␣␣␣FC7703«) und ein
+    Hersteller, den das Modell schon enthält (»DJI DJI Osmo Action«).
+    """
+    hersteller = " ".join(hersteller.split())
+    modell = " ".join(modell.split())
+    if not modell:
+        return hersteller
+    if hersteller and not modell.casefold().startswith(hersteller.casefold()):
+        return f"{hersteller} {modell}"
+    return modell
+
+
 def _exif_von_pillow(pfad: Path) -> tuple[str, str]:
     """Aufnahmezeit und Kamera aus einem JPEG oder TIFF.
 
@@ -184,9 +205,9 @@ def _exif_von_pillow(pfad: Path) -> tuple[str, str]:
             # DateTime im Hauptverzeichnis. Das erste ist der
             # Auslösezeitpunkt und damit das, was gemeint ist.
             zeit = exif.get_ifd(0x8769).get(36867) or exif.get(306) or ""
-            kamera = " ".join(
-                str(exif.get(nr, "")).strip() for nr in (271, 272)
-            ).strip()
+            kamera = kameraname(
+                str(exif.get(271, "")), str(exif.get(272, ""))
+            )
     except Exception:  # noqa: BLE001 – ein kaputtes EXIF bricht nichts ab
         return "", ""
     return _zeit_vereinheitlichen(str(zeit)), kamera
@@ -210,6 +231,7 @@ def _typ_von_exiftool(pfad: Path) -> tuple[str, str, str, str] | None:
                 "-FileType",
                 "-FileTypeExtension",
                 "-DateTimeOriginal",
+                "-Make",
                 "-Model",
                 str(pfad),
             ],
@@ -224,7 +246,7 @@ def _typ_von_exiftool(pfad: Path) -> tuple[str, str, str, str] | None:
     # -s3 gibt je angefragtem Tag eine Zeile - fehlt ein Tag, fehlt die
     # Zeile. Deshalb wird nicht nach Position gelesen, sondern aufgefüllt.
     zeilen = [z.strip() for z in ergebnis.stdout.splitlines()]
-    while len(zeilen) < 4:
+    while len(zeilen) < 5:
         zeilen.append("")
     if not zeilen[0] or not zeilen[1]:
         return None
@@ -232,7 +254,7 @@ def _typ_von_exiftool(pfad: Path) -> tuple[str, str, str, str] | None:
         zeilen[0].upper(),
         zeilen[1].upper(),
         _zeit_vereinheitlichen(zeilen[2]),
-        zeilen[3],
+        kameraname(zeilen[3], zeilen[4]),
     )
 
 

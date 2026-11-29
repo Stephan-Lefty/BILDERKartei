@@ -541,10 +541,68 @@ class ZeitUndKameraTest(unittest.TestCase):
             with self.subTest(wert=murks):
                 self.assertEqual(datenbank.zeit_tags(murks), [])
 
-    def test_kameraname_bleibt_wie_er_ist(self):
-        self.assertEqual(datenbank.kamera_tag("ILCE-6600"), [("ILCE-6600", "ILCE-6600")])
+    def test_kamera_wird_zum_klarnamen(self):
+        """Nicht der Modellcode – das Wort, das jemand sucht."""
+        self.assertEqual(datenbank.kamera_tag("ILCE-6600"), [("Sony 6600", "Sony 6600")])
         self.assertEqual(datenbank.kamera_tag("  "), [])
         self.assertEqual(datenbank.kamera_tag("x" * 80), [], "Unsinn wird nicht zum Tag")
+
+    def test_dieselbe_kamera_ergibt_denselben_tag(self):
+        """Der Befund, der das ausgelöst hat.
+
+        exiftool liest `ILCE-6600`, Pillow `SONY ILCE-6600` – in der
+        Kartei standen deshalb 2898 Bilder unter dem einen und 1552
+        unter dem anderen Schlagwort. Dieselbe Kamera, zwei Einträge.
+        """
+        gleich = ("ILCE-6600", "SONY ILCE-6600", "sony ilce-6600")
+        ergebnisse = {datenbank.kamera_tag(wert)[0] for wert in gleich}
+        self.assertEqual(ergebnisse, {("Sony 6600", "Sony 6600")})
+
+    def test_nullbytes_aus_dem_exif_feld_fallen_weg(self):
+        """EXIF füllt mit `\x00` auf, nicht mit Leerzeichen.
+
+        Daran scheiterte die erste Normalisierung: `str.split()` trennt
+        an Leerzeichen. `" ".join(wert.split())` sah richtig aus und
+        ließ `DJI\x00…\x00 DJI Osmo Action` unberührt.
+        """
+        roh = "DJI" + "\x00" * 26 + " DJI Osmo Action" + "\x00" * 14
+        self.assertEqual(datenbank.kamera_tag(roh), [("Osmo Action", "Osmo Action")])
+
+    def test_hersteller_wird_nicht_gedoppelt(self):
+        self.assertEqual(
+            datenbank.kamera_tag("DJI DJI Osmo Action"),
+            datenbank.kamera_tag("Osmo Action"),
+        )
+
+    def test_drohne_und_actioncam_fallen_nicht_zusammen(self):
+        """Sonst findet »Drohnenaufnahme« auch Helmkamerabilder."""
+        drohne = datenbank.kamera_tag("DJI FC7703")
+        action = datenbank.kamera_tag("DJI DJI Osmo Action")
+        self.assertEqual(drohne, [("Drohnenaufnahme", "drone shot")])
+        self.assertNotEqual(drohne, action)
+
+    def test_app_geht_dem_geraet_vor(self):
+        """Zwei Zeilen passen; die Reihenfolge der Tabelle entscheidet.
+
+        `edge 50 neo` hat mehr Zeichen als `flarecam` – »längster
+        Treffer gewinnt« täte hier das Falsche.
+        """
+        self.assertEqual(
+            datenbank.kamera_tag("FlareCam motorola edge 50 neo"),
+            [("App Flarecam", "Flarecam app")],
+        )
+
+    def test_alles_motorola_wird_edge_50(self):
+        """Ein Handy, ein Schlagwort – auch wenn die Felder abweichen."""
+        for wert in ("motorola motorola edge 50 neo", "Motorola edge 50", "motorola"):
+            with self.subTest(wert=wert):
+                self.assertEqual(datenbank.kamera_tag(wert), [("Edge 50", "Edge 50")])
+
+    def test_unbekannte_kamera_behaelt_ihren_namen(self):
+        """Die Tabelle deckt nicht alle Kameras der Welt."""
+        self.assertEqual(
+            datenbank.kamera_tag("Canon EOS R5"), [("Canon EOS R5", "Canon EOS R5")]
+        )
 
     def test_tags_entstehen_schon_beim_einlesen(self):
         """Ohne einen Cent auszugeben."""
@@ -552,13 +610,13 @@ class ZeitUndKameraTest(unittest.TestCase):
         namen = [de for de, _ in self.kartei.tags_von(bild)]
         self.assertIn("2026", namen)
         self.assertIn("oktober", namen)
-        self.assertIn("ilce-6600", namen)
+        self.assertIn("sony 6600", namen)
 
     def test_verschlagworten_wirft_die_zeit_tags_nicht_weg(self):
         bild = self._bild(1, "2026-10-17 11:41:14", "ILCE-6600")
         self.kartei.verschlagwortung_schreiben(bild, ("natur", "nature"), [("baum", "tree")])
         namen = [de for de, _ in self.kartei.tags_von(bild)]
-        for erwartet in ("2026", "oktober", "ilce-6600", "baum"):
+        for erwartet in ("2026", "oktober", "sony 6600", "baum"):
             self.assertIn(erwartet, namen)
 
     def test_zwei_tags_werden_und_verknuepft(self):
@@ -574,7 +632,7 @@ class ZeitUndKameraTest(unittest.TestCase):
         self._bild(1, "2026-10-17 11:41:14", "ILCE-6600")
         self._bild(2, "2025-10-02 08:00:00", "ILCE-6600")
         self._bild(3, "2026-10-01 08:00:00", "motorola edge 50")
-        self.assertEqual(len(self.kartei.suchen_nach_tags(["ilce-6600", "2026"])), 1)
+        self.assertEqual(len(self.kartei.suchen_nach_tags(["sony 6600", "2026"])), 1)
 
     def test_leere_auswahl_liefert_nichts(self):
         self._bild(1, "2026-10-17 11:41:14")
@@ -591,4 +649,4 @@ class ZeitUndKameraTest(unittest.TestCase):
         )
         namen = [de for de, _ in self.kartei.tags_von(ohne)]
         self.assertIn("2026", namen)
-        self.assertIn("ilce-6600", namen)
+        self.assertIn("sony 6600", namen)

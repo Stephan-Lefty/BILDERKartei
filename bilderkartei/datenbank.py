@@ -30,6 +30,8 @@ import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
+
+from . import kameranamen
 from pathlib import Path
 
 from . import pfade
@@ -209,21 +211,16 @@ def zeit_tags(aufnahme_zeit: str) -> list[tuple[str, str]]:
 
 
 def kamera_tag(kamera: str) -> list[tuple[str, str]]:
-    """Das Kameramodell als Schlagwort.
+    """Die Kamera als Schlagwort – unter dem Namen, den jemand sucht.
 
-    Damit lassen sich die Aufnahmen eines Geräts zusammen ansehen –
-    etwa alle Handyfotos von allen Kamerabildern trennen. Der Name
-    bleibt, wie die Kamera ihn schreibt: »ILCE-6600« ist die Sony, und
-    wer danach sucht, tippt genau das.
-
-    Gleich in beiden Sprachen, weil ein Modellname keine Übersetzung
-    hat – sonst stünde er nur in der deutschen Spalte und wäre über die
-    englische Suche nicht zu finden.
+    Nicht der Modellcode aus der Datei: `fc7703` steht als
+    »Drohnenaufnahme« in der Kartei, `ILCE-6600` als »Sony 6600«. Die
+    Zuordnung samt Begründung liegt in `kameranamen`, damit sie an
+    einer Stelle steht und nicht an jedem Leseweg einzeln.
     """
-    name = " ".join(kamera.split()).strip()
-    if not name or len(name) > 60:
+    if (namen := kameranamen.aus_gespeichertem(kamera)) is None:
         return []
-    return [(name, name)]
+    return [namen]
 
 
 def _jetzt() -> str:
@@ -926,6 +923,13 @@ class Kartei:
         )
 
 
-def kurz_oeffnen(ort: Path | None = None):
-    """Für einzelne Abfragen: `with kurz_oeffnen() as kartei: ...`"""
-    return closing(Kartei.oeffnen(ort))
+def kurz_oeffnen(ort: Path | None = None) -> "Kartei":
+    """Für einzelne Abfragen: `with kurz_oeffnen() as kartei: ...`
+
+    Lag zuvor auf `contextlib.closing` – das ruft `close()`, die Kartei
+    heißt aber `schliessen()`. Jeder Aufruf endete deshalb beim
+    Verlassen des Blocks in einem `AttributeError`, und zwar erst dann:
+    Die Abfrage selbst lief durch, der Fehler kam nach dem Ergebnis.
+    `Kartei` ist längst selbst ein Kontextverwalter.
+    """
+    return Kartei.oeffnen(ort)
