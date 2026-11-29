@@ -69,6 +69,23 @@ Kanten exakt; eine Schwellwertmaske erzeugte Treppen und Farbsäume.
 Nebeneffekt: Die dunklen Kantenreste der Vorlage sind weg, weil der
 Grund neu gezeichnet und nicht freigestellt wird.
 
+### Der teuerste Fehler des ersten Tages: der Rückweg
+
+`install.sh --entfernen` löschte `$ZIEL` – und darin liegt neben der
+Umgebung auch **die Kartei samt Sicherungen**. Zwei Zeilen später meldete
+dasselbe Skript: »Ihre Kartei wurde nicht gelöscht.«
+
+Eine Meldung, die das Gegenteil dessen sagt, was das Skript tut, und ein
+Datenverlust, der nicht wiedergutzumachen ist: Die Verschlagwortung
+mehrerer tausend Bilder kostet Geld und Stunden, die Bilddateien selbst
+hätten überlebt – die Arbeit daran nicht.
+
+**Gefunden hat das nur der Probelauf des Rückwegs.** Der wird gebaut und
+nie benutzt, bis ihn jemand braucht; bei MailBurg war es derselbe Befund
+mit dem Restore. Seitdem gilt: *Deinstallieren gehört zum Test.*
+Entfernt wird jetzt `$VENV`, und der Hinweis auf die Kartei erscheint
+nur, wenn es sie wirklich gibt.
+
 ### Aufbau
 
 ```
