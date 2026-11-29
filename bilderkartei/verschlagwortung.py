@@ -387,6 +387,173 @@ class Verschlagworter:
         return (self.eingabe_token * ein + self.ausgabe_token * aus) / 1_000_000
 
 
+# -- Stapelverarbeitung ----------------------------------------------------
+#
+# Der Stapelweg kostet die Hälfte und ist der richtige für einen Erstlauf
+# über ein ganzes Archiv. Dafür dauert er: meist unter einer Stunde,
+# zugesichert sind 24.
+#
+# **Ein Stapel überlebt das Programm.** Das ist die Eigenschaft, um die
+# herum alles gebaut ist – die Kennung steht in der Kartei, nicht im
+# Arbeitsspeicher, und beim nächsten Start wird nachgesehen statt neu
+# eingereicht.
+
+
+#: Höchstens so viele Bilder je Stapel. Die Gegenseite nimmt 100.000
+#: Anfragen oder 256 MB – bei rund 110 KB je Bild (JPEG plus ein Drittel
+#: durch die Base64-Kodierung) wäre bei etwa 2300 Schluss. Tausend ist
+#: der sichere Abstand dazu, und ein Stapel, der in Teilen ankommt, ist
+#: besser als einer, der am Ende abgelehnt wird.
+STAPEL_GROESSE = 1000
+
+
+@dataclass(frozen=True)
+class StapelStand:
+    """Wie weit ein eingereichter Stapel ist."""
+
+    kennung: str
+    zustand: str          # was die Gegenseite meldet
+    fertig: int
+    verarbeitet: int
+    gescheitert: int
+    gesamt: int
+
+    @property
+    def abgeschlossen(self) -> bool:
+        return self.zustand == "ended"
+
+    def als_satz(self) -> str:
+        if self.abgeschlossen:
+            teil = f"{self.fertig} von {self.gesamt} Bildern fertig"
+            if self.gescheitert:
+                teil += f", {self.gescheitert} gescheitert"
+            return f"Der Stapel ist durch: {teil}."
+        if self.verarbeitet:
+            return (
+                f"Der Stapel läuft: {self.verarbeitet} von {self.gesamt} "
+                "Bildern sind noch in Arbeit."
+            )
+        return f"Der Stapel mit {self.gesamt} Bildern wurde eingereicht."
+
+
+def stapel_anfrage(bild_id: int, vorschau: Vorschau, modell: str = MODELL) -> dict:
+    """Eine einzelne Anfrage innerhalb eines Stapels.
+
+    Die Kennung ist die Bildnummer der Kartei. **Die Ergebnisse kommen in
+    beliebiger Reihenfolge zurück** – zugeordnet wird über diese Kennung,
+    niemals über die Position in der Liste.
+    """
+    return {
+        "custom_id": f"bild-{bild_id}",
+        "params": anfrage_bauen(vorschau, modell),
+    }
+
+
+def bild_id_aus_kennung(kennung: str) -> int | None:
+    """Aus »bild-123« wieder die 123 machen."""
+    if not kennung.startswith("bild-"):
+        return None
+    try:
+        return int(kennung[5:])
+    except ValueError:
+        return None
+
+
+class Stapelwerk:
+    """Stapel einreichen, nach ihnen sehen und sie abholen."""
+
+    def __init__(self, client: Any = None, modell: str = MODELL) -> None:
+        self.client = client if client is not None else _client_bauen()
+        self.modell = modell
+
+    def einreichen(self, anfragen: list[dict]) -> str:
+        """Einen Stapel aufgeben und seine Kennung zurückgeben."""
+        if not anfragen:
+            raise VerschlagwortungFehlgeschlagen("Ein leerer Stapel geht nicht.")
+        if len(anfragen) > STAPEL_GROESSE:
+            raise VerschlagwortungFehlgeschlagen(
+                f"Ein Stapel fasst höchstens {STAPEL_GROESSE} Bilder, "
+                f"hier sind es {len(anfragen)}."
+            )
+        try:
+            stapel = self.client.messages.batches.create(requests=anfragen)
+        except Exception as fehler:  # noqa: BLE001
+            raise VerschlagwortungFehlgeschlagen(
+                f"Der Stapel ließ sich nicht aufgeben: {fehler}"
+            ) from fehler
+        return str(stapel.id)
+
+    def stand(self, kennung: str) -> StapelStand:
+        """Nachsehen, wie weit ein Stapel ist."""
+        try:
+            stapel = self.client.messages.batches.retrieve(kennung)
+        except Exception as fehler:  # noqa: BLE001
+            raise VerschlagwortungFehlgeschlagen(
+                f"Der Stand des Stapels ist nicht zu erfahren: {fehler}"
+            ) from fehler
+        zahlen = getattr(stapel, "request_counts", None)
+        fertig = getattr(zahlen, "succeeded", 0) or 0
+        laeuft = getattr(zahlen, "processing", 0) or 0
+        schief = (getattr(zahlen, "errored", 0) or 0) + (
+            getattr(zahlen, "expired", 0) or 0
+        ) + (getattr(zahlen, "canceled", 0) or 0)
+        return StapelStand(
+            kennung=kennung,
+            zustand=str(getattr(stapel, "processing_status", "")),
+            fertig=fertig,
+            verarbeitet=laeuft,
+            gescheitert=schief,
+            gesamt=fertig + laeuft + schief,
+        )
+
+    def abholen(self, kennung: str):
+        """Die Ergebnisse durchgehen – als Paare aus Bildnummer und Befund.
+
+        Gibt je Bild entweder ein `Ergebnis` oder eine Fehlermeldung
+        zurück. Ein einzelnes gescheitertes Bild darf die übrigen nicht
+        mitnehmen: Es sind getrennte Anfragen, und bezahlt sind die
+        erfolgreichen unabhängig davon.
+        """
+        try:
+            posten = self.client.messages.batches.results(kennung)
+        except Exception as fehler:  # noqa: BLE001
+            raise VerschlagwortungFehlgeschlagen(
+                f"Die Ergebnisse des Stapels sind nicht abzuholen: {fehler}"
+            ) from fehler
+
+        for eintrag in posten:
+            bild_id = bild_id_aus_kennung(str(getattr(eintrag, "custom_id", "")))
+            if bild_id is None:
+                continue
+            befund = getattr(eintrag, "result", None)
+            art = str(getattr(befund, "type", ""))
+            if art != "succeeded":
+                # »errored« trennt zwischen Anfrage- und Serverfehler;
+                # »expired« heißt, die 24 Stunden sind abgelaufen. Für den
+                # Anwender ist beides dasselbe: Das Bild bleibt offen.
+                grund = getattr(getattr(befund, "error", None), "type", art or "unbekannt")
+                yield bild_id, VerschlagwortungFehlgeschlagen(
+                    f"Die Bilderkennung meldet »{grund}«."
+                )
+                continue
+            nachricht = getattr(befund, "message", None)
+            try:
+                ergebnis = antwort_auspacken(
+                    _text_aus_antwort(nachricht), self.modell
+                )
+            except VerschlagwortungFehlgeschlagen as fehler:
+                yield bild_id, fehler
+                continue
+            verbrauch = getattr(nachricht, "usage", None)
+            yield bild_id, Ergebnis(
+                **{
+                    **ergebnis.__dict__,
+                    "eingabe_token": getattr(verbrauch, "input_tokens", 0) or 0,
+                    "ausgabe_token": getattr(verbrauch, "output_tokens", 0) or 0,
+                }
+            )
+
+
 def _client_bauen() -> Any:
     """Die Verbindung zur Schnittstelle aufbauen.
 

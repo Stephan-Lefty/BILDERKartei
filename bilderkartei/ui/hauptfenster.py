@@ -45,7 +45,14 @@ from PySide6.QtWidgets import (
 from .. import PROGRAMM, bildbearbeitung, pfade, werkzeuge
 from ..datenbank import Kartei
 from . import vorschaubilder
-from .arbeit import Bilanz, OrdnerLesen, Verschlagworten, Verschlagwortungsbilanz
+from .arbeit import (
+    Bilanz,
+    OrdnerLesen,
+    StapelAbholen,
+    StapelEinreichen,
+    Verschlagworten,
+    Verschlagwortungsbilanz,
+)
 from .bausteine import (
     ENG,
     NORMAL,
@@ -81,6 +88,7 @@ class Hauptfenster(QMainWindow):
         self.leser: OrdnerLesen | None = None
         self.beschrifter: Verschlagworten | None = None
         self.speicher = vorschaubilder.Speicher()
+        self._gewaehlter_ordner = ""
 
         self.setWindowTitle(PROGRAMM)
         self._bauen()
@@ -143,6 +151,11 @@ class Hauptfenster(QMainWindow):
         self.tat_beschriften.triggered.connect(self._verschlagworten)
         leiste.addAction(self.tat_beschriften)
 
+        self.tat_stapel = QAction("Nach dem Stapel sehen", self)
+        self.tat_stapel.triggered.connect(self._nach_stapel_sehen)
+        self.tat_stapel.setVisible(False)
+        leiste.addAction(self.tat_stapel)
+
         self.tat_abbrechen = QAction("Anhalten", self)
         self.tat_abbrechen.triggered.connect(self._abbrechen)
         self.tat_abbrechen.setVisible(False)
@@ -159,6 +172,17 @@ class Hauptfenster(QMainWindow):
         rahmen.setObjectName("Bereich")
         lage = QVBoxLayout(rahmen)
         lage.setContentsMargins(*[zeichen_breit(self, ENG)] * 4)
+
+        # Die Ordner zuerst: Wer das Fenster aufmacht, will zuerst wissen,
+        # was überhaupt drin ist - und wie viele Bilder wo liegen.
+        lage.addWidget(Ueberschrift("Ordner"))
+        self.ordnerliste = QListWidget()
+        self.ordnerliste.setAlternatingRowColors(True)
+        self.ordnerliste.itemClicked.connect(self._ordner_angeklickt)
+        # Höhe aus der Schrift, nicht geraten: Platz für vier Zeilen plus
+        # Rand, damit die Schlagwörter darunter nicht erdrückt werden.
+        self.ordnerliste.setMaximumHeight(zeilen_hoch(self, 9))
+        lage.addWidget(self.ordnerliste)
 
         lage.addWidget(Ueberschrift("Schlagwörter"))
         self.schlagwortliste = QListWidget()
@@ -295,8 +319,10 @@ class Hauptfenster(QMainWindow):
     @Slot()
     def _erststart(self) -> None:
         self._zahlen_anzeigen()
+        self._ordner_laden()
         self._schlagwoerter_laden()
         self._suchen()
+        self._stapel_knopf_pruefen()
         if not werkzeuge.exiftool_da():
             self._exiftool_fehlt_melden()
         if not self.wahl.eingerichtet:
@@ -345,6 +371,51 @@ class Hauptfenster(QMainWindow):
         if z.fehlend:
             teile.append(f"{z.fehlend} nicht auffindbar")
         self.statusBar().showMessage(" · ".join(teile))
+
+    def _ordner_laden(self) -> None:
+        """Die aufgenommenen Ordner mit ihrer Bildzahl zeigen."""
+        self.ordnerliste.clear()
+        ordner = self.kartei.ordner_mit_zahlen()
+        gesamt = 0
+        for zeile in ordner:
+            pfad = Path(zeile["pfad"])
+            gesamt += zeile["bilder"]
+            offen = zeile["bilder"] - zeile["beschrieben"]
+            # Der Ordnername allein, nicht der ganze Pfad: Der steht im
+            # Statustipp. Ein Pfad in einer schmalen Spalte wird
+            # abgeschnitten und sagt dann weniger als der Name.
+            text = f"{pfad.name}  ({zeile['bilder']} Bilder)"
+            eintrag = QListWidgetItem(text)
+            eintrag.setData(Qt.UserRole, zeile["pfad"])
+            tipp = [str(pfad), f"{zeile['bilder']} Bilder"]
+            if zeile["beschrieben"]:
+                tipp.append(f"{zeile['beschrieben']} verschlagwortet")
+            if offen:
+                tipp.append(f"{offen} noch offen")
+            if zeile["fehlend"]:
+                tipp.append(f"{zeile['fehlend']} nicht auffindbar")
+            eintrag.setToolTip("\n".join(tipp))
+            self.ordnerliste.addItem(eintrag)
+
+        if len(ordner) > 1:
+            # Eine Zeile für alles zusammen – sonst muss jemand im Kopf
+            # addieren, um die Gesamtzahl zu kennen.
+            alle = QListWidgetItem(f"Alle Ordner  ({gesamt} Bilder)")
+            alle.setData(Qt.UserRole, "")
+            self.ordnerliste.insertItem(0, alle)
+        elif not ordner:
+            leer = QListWidgetItem("Noch kein Ordner aufgenommen")
+            leer.setFlags(Qt.NoItemFlags)
+            self.ordnerliste.addItem(leer)
+
+    @Slot(QListWidgetItem)
+    def _ordner_angeklickt(self, eintrag: QListWidgetItem) -> None:
+        pfad = eintrag.data(Qt.UserRole)
+        if pfad is None:
+            return
+        self.suchfeld.clear()
+        self._gewaehlter_ordner = pfad
+        self._suchen()
 
     def _schlagwoerter_laden(self) -> None:
         self.schlagwortliste.clear()
@@ -414,6 +485,8 @@ class Hauptfenster(QMainWindow):
     def _lesen_fertig(self, bilanz: Bilanz) -> None:
         self._arbeit_anzeigen(False)
         self.statusBar().showMessage(bilanz.als_satz(), 10000)
+        self._zahlen_anzeigen()
+        self._ordner_laden()
         self._schlagwoerter_laden()
         self._suchen()
 
@@ -442,7 +515,14 @@ class Hauptfenster(QMainWindow):
     def _suchen(self) -> None:
         wort = self.suchfeld.text().strip()
         if wort:
+            # Ein Suchbegriff gilt über alle Ordner – wer sucht, will
+            # finden, nicht erst den richtigen Ordner anklicken.
+            self._gewaehlter_ordner = ""
             treffer = self.kartei.suchen(wort, TREFFER_GRENZE)
+        elif self._gewaehlter_ordner:
+            treffer = self.kartei.suchen_in_ordner(
+                self._gewaehlter_ordner, TREFFER_GRENZE
+            )
         else:
             treffer = self.kartei.suchen_alle(TREFFER_GRENZE)
         self._treffer_zeigen(treffer, wort)
@@ -472,6 +552,9 @@ class Hauptfenster(QMainWindow):
             )
         elif wort:
             self.trefferzeile.setText(f"{anzahl} Bilder zu »{wort}«")
+        elif self._gewaehlter_ordner:
+            name = Path(self._gewaehlter_ordner).name
+            self.trefferzeile.setText(f"{anzahl} Bilder aus »{name}«")
         else:
             self.trefferzeile.setText(f"{anzahl} Bilder")
         QTimer.singleShot(0, self._sichtbares_nachladen)
@@ -639,6 +722,11 @@ class Hauptfenster(QMainWindow):
         je_bild = round(ZIELKANTE * ZIELKANTE * 0.75 / 750)
         schaetzung = verschlagwortung.kosten_schaetzen(len(offene), je_bild)
 
+        im_stapel = verschlagwortung.kosten_schaetzen(
+            len(offene), je_bild, stapel=True
+        )
+        passen_in_einen = min(len(offene), verschlagwortung.STAPEL_GROESSE)
+
         frage = QMessageBox(self)
         frage.setWindowTitle("Bilder verschlagworten")
         frage.setIcon(QMessageBox.Question)
@@ -646,13 +734,39 @@ class Hauptfenster(QMainWindow):
         frage.setInformativeText(
             "Die Bilder werden dafür verkleinert an die Bilderkennung "
             "geschickt. Ihre Originaldateien werden dabei nicht verändert.\n\n"
-            "Der Betrag ist eine Schätzung. Sie können den Lauf jederzeit "
+            f"Günstiger geht es als Stapel: {im_stapel.als_satz()} "
+            "Dafür dauert es – meist unter einer Stunde, zugesichert sind "
+            "24. Sie können das Fenster in der Zwischenzeit schließen; "
+            "beim nächsten Start wird nachgesehen.\n\n"
+            "Der Betrag ist jeweils eine Schätzung. Sie können den Lauf "
             "anhalten; was bis dahin fertig ist, bleibt erhalten."
         )
-        los = frage.addButton("Jetzt verschlagworten", QMessageBox.AcceptRole)
+        sofort = frage.addButton("Jetzt sofort", QMessageBox.AcceptRole)
+        stapel = frage.addButton(
+            f"Als Stapel ({passen_in_einen} Bilder, halber Preis)",
+            QMessageBox.AcceptRole,
+        )
         frage.addButton("Abbrechen", QMessageBox.RejectRole)
         frage.exec()
-        if frage.clickedButton() is not los:
+        gewaehlt = frage.clickedButton()
+        if gewaehlt not in (sofort, stapel):
+            return
+
+        if gewaehlt is stapel:
+            try:
+                werk = verschlagwortung.Stapelwerk(modell=verschlagwortung.MODELL)
+            except verschlagwortung.VerschlagwortungFehlgeschlagen as fehler:
+                QMessageBox.warning(self, "Verschlagworten nicht möglich", str(fehler))
+                return
+            self._arbeit_anzeigen(True)
+            self.statusBar().showMessage("Die Bilder werden vorbereitet …")
+            self.beschrifter = StapelEinreichen(
+                self.kartei_datei, werk, verschlagwortung.STAPEL_GROESSE, parent=self
+            )
+            self.beschrifter.fortschritt.connect(self._beschriftfortschritt)
+            self.beschrifter.fertig.connect(self._stapel_eingereicht)
+            self.beschrifter.gescheitert.connect(self._lesen_gescheitert)
+            self.beschrifter.start()
             return
 
         try:
@@ -668,6 +782,59 @@ class Hauptfenster(QMainWindow):
         self.beschrifter.gescheitert.connect(self._lesen_gescheitert)
         self.beschrifter.start()
 
+    @Slot(object)
+    def _stapel_eingereicht(self, bilanz: Verschlagwortungsbilanz) -> None:
+        self._arbeit_anzeigen(False)
+        self._ordner_laden()
+        if not bilanz.kennung:
+            self.statusBar().showMessage(bilanz.als_satz(), 10000)
+            return
+        self.statusBar().showMessage(
+            f"{bilanz.fertig} Bilder sind als Stapel unterwegs.", 15000
+        )
+        QMessageBox.information(
+            self,
+            "Der Stapel ist unterwegs",
+            f"{bilanz.fertig} Bilder wurden aufgegeben.\n\n"
+            "Das dauert meist unter einer Stunde. Sie können das Fenster "
+            "schließen – beim nächsten Start wird nachgesehen, und über "
+            "»Nach dem Stapel sehen« jederzeit von Hand.",
+        )
+        self._stapel_knopf_pruefen()
+
+    def _stapel_knopf_pruefen(self) -> None:
+        """Den Knopf nur zeigen, wenn wirklich ein Stapel unterwegs ist."""
+        offen = self.kartei.offene_stapel()
+        self.tat_stapel.setVisible(bool(offen))
+        if offen:
+            self.tat_stapel.setToolTip(
+                f"{sum(z['anzahl'] for z in offen)} Bilder sind seit "
+                f"{offen[0]['angelegt'][:16].replace('T', ' ')} unterwegs."
+            )
+
+    @Slot()
+    def _nach_stapel_sehen(self) -> None:
+        from .. import verschlagwortung
+
+        offen = self.kartei.offene_stapel()
+        if not offen:
+            self._stapel_knopf_pruefen()
+            return
+        try:
+            werk = verschlagwortung.Stapelwerk(modell=offen[0]["modell"])
+        except verschlagwortung.VerschlagwortungFehlgeschlagen as fehler:
+            QMessageBox.warning(self, "Nachsehen nicht möglich", str(fehler))
+            return
+        self._arbeit_anzeigen(True)
+        self.statusBar().showMessage("Es wird nach dem Stapel gesehen …")
+        self.beschrifter = StapelAbholen(
+            self.kartei_datei, werk, offen[0]["id"], parent=self
+        )
+        self.beschrifter.fortschritt.connect(self._beschriftfortschritt)
+        self.beschrifter.fertig.connect(self._beschriften_fertig)
+        self.beschrifter.gescheitert.connect(self._lesen_gescheitert)
+        self.beschrifter.start()
+
     @Slot(int, int, str)
     def _beschriftfortschritt(self, fertig: int, gesamt: int, name: str) -> None:
         self.statusBar().showMessage(f"Bild {fertig} von {gesamt} · {name}")
@@ -676,6 +843,8 @@ class Hauptfenster(QMainWindow):
     def _beschriften_fertig(self, bilanz: Verschlagwortungsbilanz) -> None:
         self._arbeit_anzeigen(False)
         self.statusBar().showMessage(bilanz.als_satz(), 15000)
+        self._stapel_knopf_pruefen()
+        self._ordner_laden()
         self._schlagwoerter_laden()
         self._suchen()
         if bilanz.gruende:

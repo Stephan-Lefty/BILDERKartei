@@ -5,15 +5,15 @@ Offene Punkte für BILDERKartei. Erledigtes wandert ins
 
 ## Als Nächstes dran
 
-1. **`verschlagwortung.py`** – Claude-API, Schema mit zweisprachigen
-   Tagpaaren, Kostenschätzung vor dem Start. Einzelabfrage über
-   `messages.parse()`, Batch-Weg für den Erstlauf (halber Preis).
-   Braucht den API-Schlüssel; bis dahin gegen einen nachgestellten
-   Dienst.
-2. **Der Knopf »Verschlagworten«** im Fenster, samt der Kostenanzeige
-   davor. Das Fenster steht, dieser eine Weg fehlt noch.
+1. **Der erste echte Lauf mit einem Schlüssel.** Alles andere steht;
+   geprüft ist es gegen einen nachgestellten Dienst, also gegen eigene
+   Annahmen. Erst der echte Lauf zeigt, ob das Schema angenommen wird
+   und die Schlagwörter brauchbar sind.
+2. **Mehr als 1000 Bilder auf einmal** als Stapel: Zurzeit wird bei
+   `STAPEL_GROESSE` abgeschnitten, ein zweiter Stapel muss von Hand
+   aufgegeben werden. Automatisch nachlegen wäre der nächste Schritt.
 3. **Tests für die Oberfläche** – bisher ist sie nur durch
-   `lesbarkeit.py` und von Hand geprüft.
+   `lesbarkeit.py`, einen Durchstich und von Hand geprüft.
 
 ## Offen und noch nicht entschieden
 
@@ -21,9 +21,6 @@ Offene Punkte für BILDERKartei. Erledigtes wandert ins
   geprüft, fehlerfrei. Canon, Nikon, Fuji und die übrigen sind damit
   *noch nicht* belegt – der Weg über die eingebettete Vorschau ist bei
   allen derselbe, aber geprüft ist nur einer.
-- **Der Stapelweg** (halber Preis) ist entworfen und nicht gebaut. Bei
-  809 Bildern macht er rund 10 statt 21 US-Dollar aus; bei einem
-  vollständigen Archiv entsprechend mehr.
 - **API-Schlüssel**, sobald die Verschlagwortung ans Netz soll. Bis
   dahin wird gegen einen nachgestellten Dienst gebaut.
 - **Modellwahl.** Eingetragen ist `claude-opus-4-8`. `claude-haiku-4-5`

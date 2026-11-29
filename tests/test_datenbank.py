@@ -7,6 +7,7 @@ Foto an fünf Stellen wird einmal verschlagwortet und einmal bezahlt.
 from __future__ import annotations
 
 import shutil
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -241,3 +242,91 @@ class KarteiTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StapelTest(unittest.TestCase):
+    """Ein Stapel überlebt das Programm – also muss er in der Kartei stehen."""
+
+    def setUp(self) -> None:
+        self.arbeit = Path(tempfile.mkdtemp(prefix="bk-test-"))
+        self.kartei = datenbank.Kartei.oeffnen(self.arbeit / "kartei.sqlite")
+        self.ids = [
+            self.kartei.fundort_merken(befund(f"/a/{i}.jpg", hash_=f"h{i}"))[0]
+            for i in range(5)
+        ]
+
+    def tearDown(self) -> None:
+        self.kartei.schliessen()
+        shutil.rmtree(self.arbeit, ignore_errors=True)
+
+    def test_eingereichte_bilder_gelten_nicht_mehr_als_offen(self):
+        """Sonst werden sie ein zweites Mal eingereicht und bezahlt."""
+        self.assertEqual(len(self.kartei.offene_bilder()), 5)
+        self.kartei.stapel_merken("msgbatch_1", self.ids[:3], "claude-haiku-4-5")
+        offen = [z["id"] for z in self.kartei.offene_bilder()]
+        self.assertEqual(offen, self.ids[3:])
+
+    def test_nach_dem_abschluss_sind_nicht_beschriebene_wieder_offen(self):
+        """Ein gescheitertes Bild muss beim nächsten Lauf wieder drankommen."""
+        self.kartei.stapel_merken("msgbatch_1", self.ids, "claude-haiku-4-5")
+        self.assertEqual(len(self.kartei.offene_bilder()), 0)
+        # Nur zwei haben geklappt
+        for bild_id in self.ids[:2]:
+            self.kartei.verschlagwortung_schreiben(bild_id, ("x", "x"), [("a", "a")])
+        self.kartei.stapel_abschliessen("msgbatch_1")
+        self.assertEqual(len(self.kartei.offene_bilder()), 3)
+
+    def test_offene_stapel_werden_gefunden(self):
+        self.kartei.stapel_merken("msgbatch_1", self.ids[:2], "claude-haiku-4-5")
+        self.kartei.stapel_merken("msgbatch_2", self.ids[2:], "claude-haiku-4-5")
+        self.kartei.stapel_abschliessen("msgbatch_1")
+        offen = self.kartei.offene_stapel()
+        self.assertEqual([z["id"] for z in offen], ["msgbatch_2"])
+        self.assertEqual(offen[0]["anzahl"], 3)
+
+    def test_stapel_kennt_seine_bilder(self):
+        self.kartei.stapel_merken("msgbatch_1", self.ids[:3], "claude-haiku-4-5")
+        self.assertEqual(sorted(self.kartei.stapel_bilder("msgbatch_1")), self.ids[:3])
+
+    def test_unbekannter_zustand_wird_abgelehnt(self):
+        self.kartei.stapel_merken("msgbatch_1", self.ids, "claude-haiku-4-5")
+        with self.assertRaises(ValueError):
+            self.kartei.stapel_abschliessen("msgbatch_1", "irgendwas")
+
+    def test_stapel_wird_ganz_oder_gar_nicht_vermerkt(self):
+        """Ein halb vermerkter Stapel wäre die schlimmste Variante."""
+        self.kartei.stapel_merken("msgbatch_1", self.ids, "claude-haiku-4-5")
+        with self.assertRaises(sqlite3.IntegrityError):
+            # Dieselbe Kennung ein zweites Mal
+            self.kartei.stapel_merken("msgbatch_1", self.ids, "claude-haiku-4-5")
+        # Der erste Stapel ist unversehrt, kein doppelter Posten dazu
+        self.assertEqual(len(self.kartei.stapel_bilder("msgbatch_1")), len(self.ids))
+        self.assertEqual(len(self.kartei.offene_stapel()), 1)
+
+    def test_geloeschtes_bild_nimmt_seinen_posten_mit(self):
+        self.kartei.stapel_merken("msgbatch_1", self.ids, "claude-haiku-4-5")
+        self.kartei.verbindung.execute("DELETE FROM bild WHERE id = ?", (self.ids[0],))
+        self.assertEqual(len(self.kartei.stapel_bilder("msgbatch_1")), len(self.ids) - 1)
+
+    def test_bestehende_kartei_bekommt_die_tabellen_nachtraeglich(self):
+        """Wer schon eine Kartei hat, soll sie nicht neu anlegen müssen.
+
+        Nachgestellt wird der echte Fall: eine vollständige Kartei aus der
+        Zeit vor der Stapelverarbeitung, also ohne deren beide Tabellen.
+        Ein von Hand gebautes Teilschema prüfte etwas anderes – es
+        scheiterte an fehlenden Spalten der Volltextsuche und hätte als
+        Fehler im Programm gelesen werden können.
+        """
+        ort = self.arbeit / "alt.sqlite"
+        vorher = datenbank.Kartei.oeffnen(ort)
+        vorher.fundort_merken(befund("/a/alt.jpg", hash_="alt"))
+        vorher.verbindung.executescript(
+            "DROP TABLE stapel_posten; DROP TABLE stapel;"
+        )
+        vorher.schliessen()
+
+        with datenbank.Kartei.oeffnen(ort) as kartei:
+            self.assertEqual(kartei.offene_stapel(), [])
+            # Und die alten Inhalte sind noch da.
+            self.assertEqual(kartei.zahlen().bilder, 1)
+            self.assertEqual(len(kartei.offene_bilder()), 1)

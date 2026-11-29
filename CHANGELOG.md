@@ -6,6 +6,16 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Neu
+
+- **Stapelverarbeitung** – halber Preis. Ein Stapel überlebt das
+  Programm: Seine Kennung steht in der Kartei, und beim nächsten Start
+  wird nachgesehen statt neu eingereicht. Eingereichte Bilder gelten
+  nicht mehr als offen, damit sie nicht ein zweites Mal bezahlt werden.
+- **Ordnerliste mit Bildzahl** in der linken Spalte. Anklicken zeigt
+  nur die Bilder dieses Ordners; der Statustipp nennt zusätzlich, wie
+  viele davon verschlagwortet und wie viele nicht auffindbar sind.
+
 ### Geprüft
 
 - **Einlesen und Vorschau an einem echten Archiv**: 809 Bilder, davon

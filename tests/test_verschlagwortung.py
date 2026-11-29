@@ -294,3 +294,161 @@ class ModulTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# -- Stapelverarbeitung ----------------------------------------------------
+
+
+@dataclass
+class _Zahlen:
+    succeeded: int = 0
+    processing: int = 0
+    errored: int = 0
+    expired: int = 0
+    canceled: int = 0
+
+
+@dataclass
+class _Stapel:
+    id: str
+    processing_status: str = "in_progress"
+    request_counts: _Zahlen = None  # type: ignore[assignment]
+
+
+@dataclass
+class _Befund:
+    type: str
+    message: Any = None
+    error: Any = None
+
+
+@dataclass
+class _Posten:
+    custom_id: str
+    result: _Befund
+
+
+class _Fehlerart:
+    def __init__(self, type_: str) -> None:
+        self.type = type_
+
+
+class _StapelDienst:
+    """Stellt messages.batches nach."""
+
+    def __init__(self, ergebnisse=None, zahlen=None, zustand="ended") -> None:
+        self._ergebnisse = ergebnisse or []
+        self._zahlen = zahlen or _Zahlen(succeeded=len(self._ergebnisse))
+        self._zustand = zustand
+        self.eingereicht: list[list[dict]] = []
+        self.batches = self
+        self.messages = self
+
+    def create(self, requests):  # noqa: D102
+        self.eingereicht.append(requests)
+        return _Stapel(id="msgbatch_test01")
+
+    def retrieve(self, kennung):  # noqa: D102
+        return _Stapel(id=kennung, processing_status=self._zustand,
+                       request_counts=self._zahlen)
+
+    def results(self, kennung):  # noqa: D102
+        return iter(self._ergebnisse)
+
+
+def _gelungen(bild_id: int, inhalt=None) -> _Posten:
+    text = json.dumps(inhalt or GUTE_ANTWORT)
+    return _Posten(f"bild-{bild_id}",
+                   _Befund("succeeded", _Antwort([_Block("text", text)], _Verbrauch())))
+
+
+class StapelTest(unittest.TestCase):
+    def test_anfrage_traegt_die_bildnummer_als_kennung(self):
+        a = v.stapel_anfrage(42, _vorschau())
+        self.assertEqual(a["custom_id"], "bild-42")
+        self.assertEqual(a["params"]["model"], v.MODELL)
+
+    def test_kennung_laesst_sich_zurueckrechnen(self):
+        self.assertEqual(v.bild_id_aus_kennung("bild-42"), 42)
+        self.assertIsNone(v.bild_id_aus_kennung("etwas-anderes"))
+        self.assertIsNone(v.bild_id_aus_kennung("bild-keine-zahl"))
+
+    def test_einreichen_gibt_die_kennung_zurueck(self):
+        dienst = _StapelDienst()
+        werk = v.Stapelwerk(client=dienst)
+        kennung = werk.einreichen([v.stapel_anfrage(1, _vorschau())])
+        self.assertEqual(kennung, "msgbatch_test01")
+        self.assertEqual(len(dienst.eingereicht[0]), 1)
+
+    def test_leerer_stapel_wird_abgelehnt(self):
+        with self.assertRaises(v.VerschlagwortungFehlgeschlagen):
+            v.Stapelwerk(client=_StapelDienst()).einreichen([])
+
+    def test_zu_grosser_stapel_wird_abgelehnt(self):
+        """Besser hier scheitern als nach der Übertragung von 300 MB."""
+        zuviel = [v.stapel_anfrage(i, _vorschau()) for i in range(v.STAPEL_GROESSE + 1)]
+        with self.assertRaises(v.VerschlagwortungFehlgeschlagen) as fall:
+            v.Stapelwerk(client=_StapelDienst()).einreichen(zuviel)
+        self.assertIn(str(v.STAPEL_GROESSE), str(fall.exception))
+
+    def test_ergebnisse_werden_ueber_die_kennung_zugeordnet(self):
+        """Der Kernpunkt: Die Reihenfolge der Antworten ist beliebig."""
+        # Absichtlich verdreht - 7, 3, 9 statt 3, 7, 9
+        dienst = _StapelDienst([_gelungen(7), _gelungen(3), _gelungen(9)])
+        werk = v.Stapelwerk(client=dienst)
+        zugeordnet = {bid: e for bid, e in werk.abholen("msgbatch_test01")}
+        self.assertEqual(sorted(zugeordnet), [3, 7, 9])
+        for ergebnis in zugeordnet.values():
+            self.assertIsInstance(ergebnis, v.Ergebnis)
+
+    def test_ein_gescheitertes_bild_nimmt_die_anderen_nicht_mit(self):
+        dienst = _StapelDienst([
+            _gelungen(1),
+            _Posten("bild-2", _Befund("errored", error=_Fehlerart("invalid_request"))),
+            _gelungen(3),
+        ])
+        befunde = dict(v.Stapelwerk(client=dienst).abholen("msgbatch_test01"))
+        self.assertIsInstance(befunde[1], v.Ergebnis)
+        self.assertIsInstance(befunde[2], v.VerschlagwortungFehlgeschlagen)
+        self.assertIn("invalid_request", str(befunde[2]))
+        self.assertIsInstance(befunde[3], v.Ergebnis)
+
+    def test_abgelaufener_posten_wird_als_fehler_gemeldet(self):
+        dienst = _StapelDienst([_Posten("bild-5", _Befund("expired"))])
+        befunde = dict(v.Stapelwerk(client=dienst).abholen("msgbatch_test01"))
+        self.assertIsInstance(befunde[5], v.VerschlagwortungFehlgeschlagen)
+
+    def test_unbrauchbare_antwort_trifft_nur_ihr_bild(self):
+        dienst = _StapelDienst([
+            _Posten("bild-1", _Befund("succeeded",
+                    _Antwort([_Block("text", "kein JSON")], _Verbrauch()))),
+            _gelungen(2),
+        ])
+        befunde = dict(v.Stapelwerk(client=dienst).abholen("msgbatch_test01"))
+        self.assertIsInstance(befunde[1], v.VerschlagwortungFehlgeschlagen)
+        self.assertIsInstance(befunde[2], v.Ergebnis)
+
+    def test_fremde_kennung_wird_uebergangen(self):
+        dienst = _StapelDienst([_Posten("etwas-fremdes", _Befund("succeeded")), _gelungen(1)])
+        befunde = dict(v.Stapelwerk(client=dienst).abholen("msgbatch_test01"))
+        self.assertEqual(list(befunde), [1])
+
+    def test_stand_waehrend_der_arbeit(self):
+        dienst = _StapelDienst(zahlen=_Zahlen(succeeded=40, processing=60),
+                               zustand="in_progress")
+        stand = v.Stapelwerk(client=dienst).stand("msgbatch_test01")
+        self.assertFalse(stand.abgeschlossen)
+        self.assertEqual(stand.gesamt, 100)
+        self.assertIn("60", stand.als_satz())
+
+    def test_stand_nach_dem_abschluss(self):
+        dienst = _StapelDienst(zahlen=_Zahlen(succeeded=98, errored=2), zustand="ended")
+        stand = v.Stapelwerk(client=dienst).stand("msgbatch_test01")
+        self.assertTrue(stand.abgeschlossen)
+        self.assertEqual(stand.gescheitert, 2)
+        self.assertIn("durch", stand.als_satz())
+
+    def test_stapel_kostet_die_haelfte(self):
+        einzeln = v.kosten_schaetzen(1000, 900)
+        stapel = v.kosten_schaetzen(1000, 900, stapel=True)
+        self.assertAlmostEqual(stapel.dollar * 2, einzeln.dollar, places=6)

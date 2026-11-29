@@ -98,6 +98,29 @@ CREATE TABLE IF NOT EXISTS kategorie (
     UNIQUE (de)
 );
 
+-- Ein eingereichter Stapel. Er läuft auf der Gegenseite bis zu 24
+-- Stunden und überlebt dabei das Programm – deshalb steht er in der
+-- Kartei und nicht im Arbeitsspeicher. Ohne das würde ein Neustart
+-- dieselben Bilder ein zweites Mal einreichen und ein zweites Mal
+-- bezahlen.
+CREATE TABLE IF NOT EXISTS stapel (
+    id        TEXT PRIMARY KEY,      -- Kennung der Gegenseite
+    angelegt  TEXT NOT NULL,
+    modell    TEXT NOT NULL,
+    anzahl    INTEGER NOT NULL,
+    zustand   TEXT NOT NULL,         -- offen | fertig | abgebrochen
+    abgeholt  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS stapel_posten (
+    stapel_id TEXT    NOT NULL REFERENCES stapel(id) ON DELETE CASCADE,
+    bild_id   INTEGER NOT NULL REFERENCES bild(id)   ON DELETE CASCADE,
+    PRIMARY KEY (stapel_id, bild_id)
+);
+
+CREATE INDEX IF NOT EXISTS stapel_offen ON stapel(zustand);
+CREATE INDEX IF NOT EXISTS stapel_posten_bild ON stapel_posten(bild_id);
+
 -- Ordner, die der Anwender aufgenommen hat.
 CREATE TABLE IF NOT EXISTS ordner (
     id              INTEGER PRIMARY KEY,
@@ -307,6 +330,10 @@ class Kartei:
         wäre nicht zu lesen. Und ein Bild, dessen einzige Kopie auf einer
         abgezogenen Platte liegt, soll den Lauf nicht mit Lesefehlern
         füllen.
+
+        **Bilder in einem laufenden Stapel bleiben draußen.** Sonst würden
+        sie ein zweites Mal eingereicht und ein zweites Mal bezahlt,
+        während der erste Stapel noch arbeitet.
         """
         sql = (
             "SELECT b.id, b.ist_roh, b.dateityp, "
@@ -316,11 +343,65 @@ class Kartei:
             "FROM bild b "
             "WHERE b.verschlagwortet IS NULL "
             "  AND pfad IS NOT NULL "
+            "  AND b.id NOT IN ("
+            "    SELECT p.bild_id FROM stapel_posten p "
+            "    JOIN stapel s ON s.id = p.stapel_id WHERE s.zustand = 'offen') "
             "ORDER BY b.id"
         )
         if grenze is not None:
             sql += f" LIMIT {int(grenze)}"
         return list(self.verbindung.execute(sql))
+
+    # -- Stapel ------------------------------------------------------------
+
+    def stapel_merken(
+        self, kennung: str, bild_ids: list[int], modell: str
+    ) -> None:
+        """Einen eingereichten Stapel festhalten.
+
+        In einem Vorgang: Entweder steht der Stapel mit allen seinen
+        Posten da, oder gar nicht. Ein halb vermerkter Stapel wäre die
+        schlimmste Variante – ein Teil der Bilder gälte als eingereicht,
+        der Rest würde erneut geschickt.
+        """
+        with self.verbindung:
+            self.verbindung.execute("BEGIN")
+            self.verbindung.execute(
+                "INSERT INTO stapel (id, angelegt, modell, anzahl, zustand) "
+                "VALUES (?, ?, ?, ?, 'offen')",
+                (kennung, _jetzt(), modell, len(bild_ids)),
+            )
+            self.verbindung.executemany(
+                "INSERT OR IGNORE INTO stapel_posten (stapel_id, bild_id) VALUES (?, ?)",
+                [(kennung, bild_id) for bild_id in bild_ids],
+            )
+
+    def offene_stapel(self) -> list[sqlite3.Row]:
+        """Stapel, deren Ergebnis noch aussteht."""
+        return list(
+            self.verbindung.execute(
+                "SELECT * FROM stapel WHERE zustand = 'offen' ORDER BY angelegt"
+            )
+        )
+
+    def stapel_abschliessen(self, kennung: str, zustand: str = "fertig") -> None:
+        if zustand not in ("fertig", "abgebrochen"):
+            raise ValueError(f"Unbekannter Zustand: {zustand!r}")
+        self.verbindung.execute(
+            "UPDATE stapel SET zustand = ?, abgeholt = ? WHERE id = ?",
+            (zustand, _jetzt(), kennung),
+        )
+
+    def stapel_bilder(self, kennung: str) -> dict[int, sqlite3.Row]:
+        """Die Bilder eines Stapels, nach Kennung greifbar."""
+        return {
+            z["id"]: z
+            for z in self.verbindung.execute(
+                "SELECT b.id, b.ist_roh, b.dateityp FROM stapel_posten p "
+                "JOIN bild b ON b.id = p.bild_id WHERE p.stapel_id = ?",
+                (kennung,),
+            )
+        }
 
     # -- Schlagwörter ------------------------------------------------------
 
@@ -523,6 +604,49 @@ class Kartei:
 
     def ordner(self) -> list[sqlite3.Row]:
         return list(self.verbindung.execute("SELECT * FROM ordner ORDER BY pfad"))
+
+    def ordner_mit_zahlen(self) -> list[sqlite3.Row]:
+        """Jeder aufgenommene Ordner samt seiner Bildzahl.
+
+        Gezählt werden **Fundorte unterhalb des Ordners**, nicht Bilder:
+        Liegt dieselbe Aufnahme zweimal in einem Ordner, sind das zwei
+        Dateien, und genau die will jemand gezählt sehen, der den Ordner
+        im Dateimanager vor sich hat. Die Zahl soll mit dem übereinstimmen,
+        was dort steht.
+
+        Daneben steht, wie viele davon schon beschrieben sind - sonst
+        lässt sich nicht erkennen, wofür noch zu zahlen wäre.
+        """
+        return list(
+            self.verbindung.execute(
+                "SELECT o.pfad, o.mit_unterordnern, o.zuletzt_gelesen, "
+                "  (SELECT COUNT(*) FROM fundort f "
+                "    WHERE f.pfad LIKE o.pfad || '/%') AS bilder, "
+                "  (SELECT COUNT(*) FROM fundort f JOIN bild b ON b.id = f.bild_id "
+                "    WHERE f.pfad LIKE o.pfad || '/%' "
+                "      AND b.verschlagwortet IS NOT NULL) AS beschrieben, "
+                "  (SELECT COUNT(*) FROM fundort f "
+                "    WHERE f.pfad LIKE o.pfad || '/%' "
+                "      AND f.fehlt_seit IS NOT NULL) AS fehlend "
+                "FROM ordner o ORDER BY o.pfad"
+            )
+        )
+
+    def suchen_in_ordner(self, ordner: str, grenze: int = 500) -> list[sqlite3.Row]:
+        """Alles, was unter einem Ordner liegt."""
+        return list(
+            self.verbindung.execute(
+                "SELECT DISTINCT b.id, b.dateityp, b.ist_roh, b.beschreibung_de, "
+                "  k.de AS kategorie_de, k.en AS kategorie_en, f.pfad, "
+                "  (SELECT COUNT(*) FROM fundort f2 WHERE f2.bild_id = b.id) AS orte "
+                "FROM fundort f "
+                "JOIN bild b ON b.id = f.bild_id "
+                "LEFT JOIN kategorie k ON k.id = b.kategorie_id "
+                "WHERE f.pfad LIKE ? || '/%' "
+                "ORDER BY f.pfad LIMIT ?",
+                (ordner, grenze),
+            )
+        )
 
     def zahlen(self) -> Zahlen:
         """Alles, was die Statuszeile braucht – in einer Abfrage."""
