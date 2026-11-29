@@ -9,10 +9,7 @@ Offene Punkte für BILDERKartei. Erledigtes wandert ins
    geprüft ist es gegen einen nachgestellten Dienst, also gegen eigene
    Annahmen. Erst der echte Lauf zeigt, ob das Schema angenommen wird
    und die Schlagwörter brauchbar sind.
-2. **Mehr als 1000 Bilder auf einmal** als Stapel: Zurzeit wird bei
-   `STAPEL_GROESSE` abgeschnitten, ein zweiter Stapel muss von Hand
-   aufgegeben werden. Automatisch nachlegen wäre der nächste Schritt.
-3. **Tests für die Oberfläche** – bisher ist sie nur durch
+2. **Tests für die Oberfläche** – bisher ist sie nur durch
    `lesbarkeit.py`, einen Durchstich und von Hand geprüft.
 
 ## Offen und noch nicht entschieden

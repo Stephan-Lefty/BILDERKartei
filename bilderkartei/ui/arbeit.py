@@ -209,6 +209,7 @@ class Verschlagwortungsbilanz:
     gruende: list = field(default_factory=list)
     #: Nur beim Stapelweg belegt.
     kennung: str = ""
+    stapel: list = field(default_factory=list)
     laeuft_noch: bool = False
     stand_text: str = ""
 
@@ -227,16 +228,28 @@ class Verschlagwortungsbilanz:
 
 
 class StapelEinreichen(QThread):
-    """Offene Bilder als Stapel aufgeben – halber Preis, dauert länger."""
+    """Offene Bilder als Stapel aufgeben – halber Preis, dauert länger.
+
+    **Mehr als ein Stapel, wenn nötig.** Ein Stapel fasst
+    `STAPEL_GROESSE` Bilder; bei einem größeren Archiv werden so viele
+    aufgegeben, wie gebraucht werden. Jeder wird einzeln vermerkt, sobald
+    er angenommen ist – bricht es beim dritten ab, sind die ersten beiden
+    unterwegs und ihre Bilder gesperrt.
+
+    Die Vorschauen entstehen blockweise und nicht für alle auf einmal:
+    Tausend Bilder liegen als Base64 bei rund 110 MB im Speicher, und
+    zehntausend wären das Zehnfache.
+    """
 
     fortschritt = Signal(int, int, str)
     fertig = Signal(object)
     gescheitert = Signal(str)
 
-    def __init__(self, kartei_datei, werk, grenze, parent=None) -> None:
+    def __init__(self, kartei_datei, werk, grenze=None, parent=None) -> None:
         super().__init__(parent)
         self.kartei_datei = kartei_datei
         self.werk = werk
+        #: Höchstzahl insgesamt; None heißt »alles, was offen ist«.
         self.grenze = grenze
         self._abbrechen = False
 
@@ -252,35 +265,52 @@ class StapelEinreichen(QThread):
             with Kartei.oeffnen(self.kartei_datei) as kartei:
                 offene = kartei.offene_bilder(self.grenze)
                 bilanz.gesamt = len(offene)
-                anfragen, ids = [], []
-                for nummer, zeile in enumerate(offene, 1):
-                    if self._abbrechen:
-                        bilanz.abgebrochen = True
-                        break
-                    pfad = Path(zeile["pfad"])
-                    try:
-                        bild = vorschau_modul.erzeugen(pfad, bool(zeile["ist_roh"]))
-                    except (vorschau_modul.KeineVorschau, OSError) as fehler:
-                        bilanz.uebersprungen += 1
-                        bilanz.gruende.append(f"{pfad.name}: {fehler}")
-                        continue
-                    anfragen.append(vw.stapel_anfrage(zeile["id"], bild, self.werk.modell))
-                    ids.append(zeile["id"])
-                    self.fortschritt.emit(nummer, bilanz.gesamt, pfad.name)
-
-                if not anfragen:
+                if not offene:
                     self.fertig.emit(bilanz)
                     return
 
-                # Erst aufgeben, dann vermerken: Wäre es umgekehrt und das
-                # Aufgeben scheiterte, stünde ein Stapel in der Kartei, den
-                # es nicht gibt – und seine Bilder gälten für immer als
-                # »in Arbeit«.
-                kennung = self.werk.einreichen(anfragen)
-                kartei.stapel_merken(kennung, ids, self.werk.modell)
-                bilanz.fertig = len(ids)
-                bilanz.kennung = kennung
+                erledigt = 0
+                for anfang in range(0, len(offene), vw.STAPEL_GROESSE):
+                    if self._abbrechen:
+                        bilanz.abgebrochen = True
+                        break
+                    block = offene[anfang : anfang + vw.STAPEL_GROESSE]
+                    anfragen, ids = [], []
+                    for zeile in block:
+                        if self._abbrechen:
+                            bilanz.abgebrochen = True
+                            break
+                        pfad = Path(zeile["pfad"])
+                        erledigt += 1
+                        try:
+                            bild = vorschau_modul.erzeugen(
+                                pfad, bool(zeile["ist_roh"])
+                            )
+                        except (vorschau_modul.KeineVorschau, OSError) as fehler:
+                            bilanz.uebersprungen += 1
+                            bilanz.gruende.append(f"{pfad.name}: {fehler}")
+                            continue
+                        anfragen.append(
+                            vw.stapel_anfrage(zeile["id"], bild, self.werk.modell)
+                        )
+                        ids.append(zeile["id"])
+                        self.fortschritt.emit(erledigt, bilanz.gesamt, pfad.name)
+
+                    if not anfragen:
+                        continue
+
+                    # Erst aufgeben, dann vermerken: Wäre es umgekehrt und
+                    # das Aufgeben scheiterte, stünde ein Stapel in der
+                    # Kartei, den es nicht gibt – und seine Bilder gälten
+                    # für immer als »in Arbeit«.
+                    kennung = self.werk.einreichen(anfragen)
+                    kartei.stapel_merken(kennung, ids, self.werk.modell)
+                    bilanz.fertig += len(ids)
+                    bilanz.stapel.append(kennung)
+                    bilanz.kennung = kennung
         except Exception as fehler:  # noqa: BLE001
+            # Was bis hierher aufgegeben wurde, ist aufgegeben und
+            # vermerkt. Der Fehler betrifft den Rest.
             self.gescheitert.emit(str(fehler))
             return
         self.fertig.emit(bilanz)
@@ -293,11 +323,13 @@ class StapelAbholen(QThread):
     fertig = Signal(object)
     gescheitert = Signal(str)
 
-    def __init__(self, kartei_datei, werk, kennung, parent=None) -> None:
+    def __init__(self, kartei_datei, werk, kennungen, parent=None) -> None:
         super().__init__(parent)
         self.kartei_datei = kartei_datei
         self.werk = werk
-        self.kennung = kennung
+        #: Eine einzelne Kennung oder mehrere – bei einem großen Archiv
+        #: sind mehrere Stapel gleichzeitig unterwegs.
+        self.kennungen = [kennungen] if isinstance(kennungen, str) else list(kennungen)
         self._abbrechen = False
 
     def abbrechen(self) -> None:
@@ -307,43 +339,62 @@ class StapelAbholen(QThread):
         from ..verschlagwortung import Ergebnis
 
         bilanz = Verschlagwortungsbilanz()
-        bilanz.kennung = self.kennung
+        noch_unterwegs = []
         try:
-            stand = self.werk.stand(self.kennung)
-            bilanz.gesamt = stand.gesamt
-            if not stand.abgeschlossen:
-                bilanz.laeuft_noch = True
-                bilanz.stand_text = stand.als_satz()
-                self.fertig.emit(bilanz)
-                return
-
             with Kartei.oeffnen(self.kartei_datei) as kartei:
-                for bild_id, befund in self.werk.abholen(self.kennung):
+                for kennung in self.kennungen:
                     if self._abbrechen:
                         bilanz.abgebrochen = True
                         break
-                    if not isinstance(befund, Ergebnis):
-                        bilanz.uebersprungen += 1
-                        bilanz.gruende.append(f"Bild {bild_id}: {befund}")
+                    stand = self.werk.stand(kennung)
+                    bilanz.gesamt += stand.gesamt
+                    if not stand.abgeschlossen:
+                        # Noch nicht fertig – stehen lassen und beim
+                        # nächsten Nachsehen erneut fragen.
+                        noch_unterwegs.append(stand)
                         continue
-                    kartei.verschlagwortung_schreiben(
-                        bild_id,
-                        kategorie=befund.kategorie,
-                        tags=befund.tags,
-                        beschreibung_de=befund.beschreibung_de,
-                        beschreibung_en=befund.beschreibung_en,
-                        enthaelt_personen=befund.enthaelt_personen,
-                        text_im_bild=befund.text_im_bild,
-                        modell=befund.modell,
+
+                    bilanz.kennung = kennung
+                    bilanz.stapel.append(kennung)
+                    abgebrochen = False
+                    for bild_id, befund in self.werk.abholen(kennung):
+                        if self._abbrechen:
+                            bilanz.abgebrochen = abgebrochen = True
+                            break
+                        if not isinstance(befund, Ergebnis):
+                            bilanz.uebersprungen += 1
+                            bilanz.gruende.append(f"Bild {bild_id}: {befund}")
+                            continue
+                        kartei.verschlagwortung_schreiben(
+                            bild_id,
+                            kategorie=befund.kategorie,
+                            tags=befund.tags,
+                            beschreibung_de=befund.beschreibung_de,
+                            beschreibung_en=befund.beschreibung_en,
+                            enthaelt_personen=befund.enthaelt_personen,
+                            text_im_bild=befund.text_im_bild,
+                            modell=befund.modell,
+                        )
+                        bilanz.fertig += 1
+                        bilanz.kosten += befund.kosten(stapel=True)
+                        self.fortschritt.emit(bilanz.fertig, bilanz.gesamt, "")
+                    # Abgeschlossen wird erst, wenn alles eingetragen ist.
+                    # Andersherum gälte ein abgebrochenes Abholen als
+                    # erledigt und die übrigen Ergebnisse wären bezahlt
+                    # und verloren.
+                    if not abgebrochen:
+                        kartei.stapel_abschliessen(kennung)
+
+            if noch_unterwegs and not bilanz.fertig:
+                bilanz.laeuft_noch = True
+                if len(noch_unterwegs) == 1:
+                    bilanz.stand_text = noch_unterwegs[0].als_satz()
+                else:
+                    laufen = sum(s.verarbeitet for s in noch_unterwegs)
+                    bilanz.stand_text = (
+                        f"{len(noch_unterwegs)} Stapel sind noch unterwegs, "
+                        f"zusammen {laufen} Bilder."
                     )
-                    bilanz.fertig += 1
-                    bilanz.kosten += befund.kosten(stapel=True)
-                    self.fortschritt.emit(bilanz.fertig, bilanz.gesamt, "")
-                # Abgeschlossen wird erst, wenn alles eingetragen ist.
-                # Andersherum gälte ein abgebrochenes Abholen als erledigt
-                # und die übrigen Ergebnisse wären bezahlt und verloren.
-                if not bilanz.abgebrochen:
-                    kartei.stapel_abschliessen(self.kennung)
         except Exception as fehler:  # noqa: BLE001
             self.gescheitert.emit(str(fehler))
             return

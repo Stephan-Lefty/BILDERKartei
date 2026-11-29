@@ -8,7 +8,10 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Neu
 
-- **Stapelverarbeitung** – halber Preis. Ein Stapel überlebt das
+- **Stapelverarbeitung** – halber Preis, mit automatischem Nachlegen:
+  Ein Stapel fasst 1000 Bilder, bei mehr werden so viele aufgegeben wie
+  nötig. Das Abholen geht alle offenen durch; wer noch rechnet, bleibt
+  stehen. Ein Stapel überlebt das
   Programm: Seine Kennung steht in der Kartei, und beim nächsten Start
   wird nachgesehen statt neu eingereicht. Eingereichte Bilder gelten
   nicht mehr als offen, damit sie nicht ein zweites Mal bezahlt werden.

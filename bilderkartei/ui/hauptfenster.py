@@ -725,7 +725,7 @@ class Hauptfenster(QMainWindow):
         im_stapel = verschlagwortung.kosten_schaetzen(
             len(offene), je_bild, stapel=True
         )
-        passen_in_einen = min(len(offene), verschlagwortung.STAPEL_GROESSE)
+        wie_viele_stapel = -(-len(offene) // verschlagwortung.STAPEL_GROESSE)
 
         frage = QMessageBox(self)
         frage.setWindowTitle("Bilder verschlagworten")
@@ -735,17 +735,19 @@ class Hauptfenster(QMainWindow):
             "Die Bilder werden dafür verkleinert an die Bilderkennung "
             "geschickt. Ihre Originaldateien werden dabei nicht verändert.\n\n"
             f"Günstiger geht es als Stapel: {im_stapel.als_satz()} "
-            "Dafür dauert es – meist unter einer Stunde, zugesichert sind "
-            "24. Sie können das Fenster in der Zwischenzeit schließen; "
-            "beim nächsten Start wird nachgesehen.\n\n"
+            + (
+                f"Das wird in {wie_viele_stapel} Stapeln aufgegeben. "
+                if wie_viele_stapel > 1
+                else ""
+            )
+            + "Dafür dauert es – meist unter einer Stunde, zugesichert "
+            "sind 24. Sie können das Fenster in der Zwischenzeit "
+            "schließen; beim nächsten Start wird nachgesehen.\n\n"
             "Der Betrag ist jeweils eine Schätzung. Sie können den Lauf "
             "anhalten; was bis dahin fertig ist, bleibt erhalten."
         )
         sofort = frage.addButton("Jetzt sofort", QMessageBox.AcceptRole)
-        stapel = frage.addButton(
-            f"Als Stapel ({passen_in_einen} Bilder, halber Preis)",
-            QMessageBox.AcceptRole,
-        )
+        stapel = frage.addButton("Als Stapel, halber Preis", QMessageBox.AcceptRole)
         frage.addButton("Abbrechen", QMessageBox.RejectRole)
         frage.exec()
         gewaehlt = frage.clickedButton()
@@ -760,9 +762,7 @@ class Hauptfenster(QMainWindow):
                 return
             self._arbeit_anzeigen(True)
             self.statusBar().showMessage("Die Bilder werden vorbereitet …")
-            self.beschrifter = StapelEinreichen(
-                self.kartei_datei, werk, verschlagwortung.STAPEL_GROESSE, parent=self
-            )
+            self.beschrifter = StapelEinreichen(self.kartei_datei, werk, parent=self)
             self.beschrifter.fortschritt.connect(self._beschriftfortschritt)
             self.beschrifter.fertig.connect(self._stapel_eingereicht)
             self.beschrifter.gescheitert.connect(self._lesen_gescheitert)
@@ -792,10 +792,12 @@ class Hauptfenster(QMainWindow):
         self.statusBar().showMessage(
             f"{bilanz.fertig} Bilder sind als Stapel unterwegs.", 15000
         )
+        anzahl = len(bilanz.stapel)
+        wort = "Stapel" if anzahl == 1 else f"{anzahl} Stapeln"
         QMessageBox.information(
             self,
-            "Der Stapel ist unterwegs",
-            f"{bilanz.fertig} Bilder wurden aufgegeben.\n\n"
+            "Unterwegs",
+            f"{bilanz.fertig} Bilder wurden in {wort} aufgegeben.\n\n"
             "Das dauert meist unter einer Stunde. Sie können das Fenster "
             "schließen – beim nächsten Start wird nachgesehen, und über "
             "»Nach dem Stapel sehen« jederzeit von Hand.",
@@ -807,8 +809,14 @@ class Hauptfenster(QMainWindow):
         offen = self.kartei.offene_stapel()
         self.tat_stapel.setVisible(bool(offen))
         if offen:
+            bilder = sum(z["anzahl"] for z in offen)
+            self.tat_stapel.setText(
+                "Nach dem Stapel sehen"
+                if len(offen) == 1
+                else f"Nach {len(offen)} Stapeln sehen"
+            )
             self.tat_stapel.setToolTip(
-                f"{sum(z['anzahl'] for z in offen)} Bilder sind seit "
+                f"{bilder} Bilder sind seit "
                 f"{offen[0]['angelegt'][:16].replace('T', ' ')} unterwegs."
             )
 
@@ -828,7 +836,7 @@ class Hauptfenster(QMainWindow):
         self._arbeit_anzeigen(True)
         self.statusBar().showMessage("Es wird nach dem Stapel gesehen …")
         self.beschrifter = StapelAbholen(
-            self.kartei_datei, werk, offen[0]["id"], parent=self
+            self.kartei_datei, werk, [z["id"] for z in offen], parent=self
         )
         self.beschrifter.fortschritt.connect(self._beschriftfortschritt)
         self.beschrifter.fertig.connect(self._beschriften_fertig)
