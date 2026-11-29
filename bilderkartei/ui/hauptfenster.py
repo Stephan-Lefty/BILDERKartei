@@ -276,10 +276,47 @@ class Hauptfenster(QMainWindow):
         lage.addWidget(self.bildangaben)
 
         lage.addWidget(Ueberschrift("Schlagwörter"))
-        self.bildtags = Fliesstext("")
-        lage.addWidget(self.bildtags)
 
-        lage.addStretch(1)
+        # Eine Liste statt eines Fließtextes, seit die Schlagwörter
+        # bearbeitbar sind: Was man anklicken soll, muss aussehen wie
+        # etwas, das man anklicken kann. Mehrfachauswahl, damit mehrere
+        # in einem Zug wegkönnen.
+        self.bildtags = QListWidget()
+        self.bildtags.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.bildtags.setAlternatingRowColors(True)
+        self.bildtags.itemSelectionChanged.connect(self._tagknoepfe_pruefen)
+        lage.addWidget(self.bildtags, 1)
+
+        self.tag_hinweis = Fliesstext("", leise=True)
+        lage.addWidget(self.tag_hinweis)
+
+        zeile_tag = QHBoxLayout()
+        zeile_tag.setSpacing(zeichen_breit(self, ENG))
+        self.tagfeld = Eingabefeld()
+        self.tagfeld.setPlaceholderText("Schlagwort eintippen …")
+        self.tagfeld.setEnabled(False)
+        # Eingabe abschicken geht auch mit der Eingabetaste - wer
+        # mehrere Schlagwörter hintereinander eintippt, soll nicht
+        # zwischendurch zur Maus greifen müssen.
+        self.tagfeld.returnPressed.connect(self._tag_hinzufuegen)
+        zeile_tag.addWidget(self.tagfeld, 1)
+        self.knopf_tag_plus = QPushButton("Hinzufügen")
+        self.knopf_tag_plus.setToolTip(
+            "Das eingetippte Schlagwort an dieses Bild hängen"
+        )
+        self.knopf_tag_plus.clicked.connect(self._tag_hinzufuegen)
+        self.knopf_tag_plus.setEnabled(False)
+        zeile_tag.addWidget(self.knopf_tag_plus)
+        lage.addLayout(zeile_tag)
+
+        self.knopf_tag_minus = QPushButton("Ausgewählte entfernen")
+        self.knopf_tag_minus.setToolTip(
+            "Nimmt die Schlagwörter nur von diesem Bild weg – "
+            "an allen anderen bleiben sie stehen"
+        )
+        self.knopf_tag_minus.clicked.connect(self._tag_entfernen)
+        self.knopf_tag_minus.setEnabled(False)
+        lage.addWidget(self.knopf_tag_minus)
 
         # Der Knopf nennt das Programm, in dem das Bild aufgeht. »Im
         # Bildbearbeitungsprogramm öffnen« stand im ersten Entwurf da und
@@ -663,6 +700,97 @@ class Hauptfenster(QMainWindow):
 
     # -- Einzelnes Bild ----------------------------------------------------
 
+    # -- Schlagwörter am einzelnen Bild ------------------------------------
+
+    def _tagliste_fuellen(self, bild_id: int | None) -> None:
+        """Die Schlagwörter dieses Bildes anzeigen.
+
+        Die englische Form steht dahinter, aber nur wenn sie sich
+        unterscheidet: Bei »2026« oder »Sony 6600« zweimal dasselbe
+        hinzuschreiben macht die Liste länger und sagt nichts.
+        """
+        self.bildtags.clear()
+        self._tag_bild = bild_id
+        self.tagfeld.setEnabled(bild_id is not None)
+        self.knopf_tag_plus.setEnabled(bild_id is not None)
+        self.knopf_tag_minus.setEnabled(False)
+        if bild_id is None:
+            self.tag_hinweis.setText("")
+            return
+
+        for de, en in self.kartei.tags_von(bild_id):
+            text = de if de.casefold() == en.casefold() else f"{de} · {en}"
+            eintrag = QListWidgetItem(text)
+            eintrag.setData(BILD_ID, de)
+            self.bildtags.addItem(eintrag)
+
+        if self.bildtags.count() == 0:
+            self.bildtags.addItem(QListWidgetItem("Noch nicht verschlagwortet."))
+            self.bildtags.item(0).setFlags(Qt.NoItemFlags)
+
+        # Was von Hand weggenommen wurde, gehört sichtbar gemacht -
+        # sonst wirkt es wie ein Fehler, wenn ein Schlagwort nach einer
+        # erneuten Verschlagwortung ausbleibt.
+        weg = self.kartei.entfernte_tags(bild_id)
+        self.tag_hinweis.setText(
+            "Von Hand entfernt: " + ", ".join(weg) + " – kommt bei einem "
+            "neuen Durchlauf nicht zurück."
+            if weg
+            else ""
+        )
+
+    @Slot()
+    def _tagknoepfe_pruefen(self) -> None:
+        gewaehlt = [e for e in self.bildtags.selectedItems() if e.data(BILD_ID)]
+        self.knopf_tag_minus.setEnabled(bool(gewaehlt))
+        self.knopf_tag_minus.setText(
+            "Ausgewählte entfernen" if len(gewaehlt) != 1 else "Ausgewähltes entfernen"
+        )
+
+    @Slot()
+    def _tag_hinzufuegen(self) -> None:
+        bild_id = getattr(self, "_tag_bild", None)
+        wort = self.tagfeld.text().strip()
+        if bild_id is None or not wort:
+            return
+        # Komma teilt, wie im Suchfeld: Wer »nebel, herbst« tippt, meint
+        # zwei Schlagwörter und nicht eines mit Komma darin.
+        neue = [w.strip() for w in wort.split(",") if w.strip()]
+        dazu = sum(1 for w in neue if self.kartei.tag_hinzufuegen(bild_id, w))
+        self.tagfeld.clear()
+        self._tagliste_fuellen(bild_id)
+        self._schlagwoerter_laden()
+        if dazu:
+            self.statusBar().showMessage(
+                f"{dazu} Schlagwort hinzugefügt."
+                if dazu == 1
+                else f"{dazu} Schlagwörter hinzugefügt.",
+                4000,
+            )
+        else:
+            self.statusBar().showMessage(
+                "Das Bild trug das schon.", 4000
+            )
+
+    @Slot()
+    def _tag_entfernen(self) -> None:
+        bild_id = getattr(self, "_tag_bild", None)
+        if bild_id is None:
+            return
+        namen = [
+            e.data(BILD_ID) for e in self.bildtags.selectedItems() if e.data(BILD_ID)
+        ]
+        weg = sum(1 for n in namen if self.kartei.tag_entfernen(bild_id, n))
+        self._tagliste_fuellen(bild_id)
+        self._schlagwoerter_laden()
+        if weg:
+            self.statusBar().showMessage(
+                f"{weg} Schlagwort von diesem Bild entfernt."
+                if weg == 1
+                else f"{weg} Schlagwörter von diesem Bild entfernt.",
+                4000,
+            )
+
     @Slot()
     def _bild_gewaehlt(self, eintrag: QListWidgetItem | None, _vorher=None) -> None:
         if eintrag is None:
@@ -672,7 +800,7 @@ class Hauptfenster(QMainWindow):
             self.grossbild.clear()
             self.dateiname.setText("")
             self.bildangaben.setText("")
-            self.bildtags.setText("")
+            self._tagliste_fuellen(None)
             self._oeffnen_knopf_beschriften()
             return
 
@@ -692,15 +820,7 @@ class Hauptfenster(QMainWindow):
             angaben.append("Die Datei ist zurzeit nicht erreichbar.")
         self.bildangaben.setText("\n".join(t for t in angaben if t))
 
-        tags = self.kartei.tags_von(bild_id)
-        if tags:
-            self.bildtags.setText(
-                ", ".join(de for de, _ in tags)
-                + "\n"
-                + ", ".join(en for _, en in tags)
-            )
-        else:
-            self.bildtags.setText("Noch nicht verschlagwortet.")
+        self._tagliste_fuellen(bild_id)
 
         bereit = self.speicher.holen(bild_id)
         if bereit is not None:

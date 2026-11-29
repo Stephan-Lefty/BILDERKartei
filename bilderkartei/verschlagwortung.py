@@ -37,20 +37,34 @@ from .vorschau import Vorschau
 
 #: Das Modell. **Haiku 4.5 auf Stephans Entscheidung vom 29.11.2026** –
 #: gemessen an seinem Archiv von 2026 (809 Bilder) kostet es rund 4 statt
-#: 21 US-Dollar. Für die Frage »was ist auf diesem Bild zu sehen« reicht
-#: es; für feinere Beschreibungen wäre `claude-opus-4-8` die Wahl.
+#: Für die Frage »was ist auf diesem Bild zu sehen« reicht es; für
+#: feinere Beschreibungen wäre `claude-opus-5-5` die Wahl.
+#:
+#: Stand 29.11.2026 nachgesehen, nicht erinnert: In der Konsole stand
+#: »Haiku 5.5«, im Programm »claude-haiku-4-5«. Die neue Fassung kostet
+#: ein Zehntel - 0,10 statt 1,00 Dollar je Million Eingabe-Token. Ein
+#: Durchlauf über 5405 Bilder fällt damit von 14,86 auf rund 1,50
+#: Dollar. Wer hier etwas ändert, sieht in der Modellübersicht nach
+#: statt im Gedächtnis.
 #:
 #: Wer das umstellt, sieht auch bei `vorschau.HOECHSTE_KANTE` nach: Die
 #: Modelle nehmen verschieden große Bilder an, und ein zu großes wird
 #: serverseitig verkleinert - bezahlt wird es trotzdem.
-MODELL = "claude-haiku-4-5"
+MODELL = "claude-haiku-5-5"
 
 #: Preise je Million Token, Stand 2026-11-29. Sie ändern sich; wer sie
 #: anpasst, setzt auch das Datum neu. Eine Schätzung mit alten Preisen
 #: ist schlimmer als keine - sie sieht aus wie eine Auskunft.
+#: Haiku 5.5 steht mit »ab 0,10 Dollar« in der Preisliste - das »ab«
+#: deutet auf eine Staffelung. Hier steht der Grundpreis, die Schätzung
+#: kann also zu niedrig liegen. Deshalb nennt die Oberfläche sie eine
+#: Schätzung und keinen Preis.
 PREISE = {
+    "claude-fable-5-2": (8.00, 40.00),
+    "claude-opus-5-5": (4.00, 20.00),
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-haiku-5-5": (0.10, 0.50),
     "claude-opus-4-8": (5.00, 25.00),
-    "claude-sonnet-5": (3.00, 15.00),
     "claude-haiku-4-5": (1.00, 5.00),
 }
 PREISE_STAND = "2026-11-29"
@@ -161,9 +175,29 @@ class Ergebnis:
 
     def kosten(self, stapel: bool = False) -> float:
         """Was dieses eine Bild gekostet hat, in Euro-Cent-Genauigkeit."""
-        ein, aus = PREISE.get(self.modell, PREISE[MODELL])
+        ein, aus = preis_fuer(self.modell)[0]
         betrag = (self.eingabe_token * ein + self.ausgabe_token * aus) / 1_000_000
         return betrag * (STAPEL_ANTEIL if stapel else 1.0)
+
+
+def preis_fuer(modell: str) -> tuple[tuple[float, float], bool]:
+    """Der Preis je Million Token – und ob er für dieses Modell gilt.
+
+    Zuvor stand hier `PREISE.get(modell, PREISE[MODELL])`. Das ist ein
+    Auffangnetz, das eine Auskunft erfindet: Für ein Modell, das nicht
+    in der Liste steht, kam stillschweigend der Preis des
+    Vorgabemodells zurück, und die Oberfläche zeigte ihn als Schätzung
+    an. Aufgefallen beim Umstellen auf Haiku 5.5, als
+    `claude-opus-4-8` kurzzeitig aus der Liste fiel und für ein
+    Opus-Modell der Haiku-Preis erschien – ein Fünfzigstel des
+    richtigen Betrags, ohne jeden Hinweis.
+
+    Jetzt kommt die Ungewissheit als zweiter Rückgabewert mit, und wer
+    sie ignoriert, sieht zumindest in der Signatur, dass es sie gibt.
+    """
+    if (preis := PREISE.get(modell)) is not None:
+        return preis, True
+    return PREISE[MODELL], False
 
 
 @dataclass(frozen=True)
@@ -176,6 +210,10 @@ class Schaetzung:
     stapel: bool
     dollar: float
     stand: str = PREISE_STAND
+    #: Ob für dieses Modell ein Preis hinterlegt ist. Bei `False` ist
+    #: `dollar` mit dem Vorgabemodell gerechnet und sagt über das
+    #: gewählte nichts aus.
+    preis_bekannt: bool = True
 
     def als_satz(self) -> str:
         """Ein Satz, den jemand versteht, der keine Token kennt.
@@ -193,6 +231,14 @@ class Schaetzung:
             betrag = f"etwa {self.dollar * 100:.0f} Cent"
         else:
             betrag = f"etwa {self.dollar:.2f} US-Dollar"
+        if not self.preis_bekannt:
+            # Lieber zugeben, dass die Zahl nichts aussagt, als eine
+            # hinzuschreiben, die nach Auskunft aussieht.
+            return (
+                f"Für das Modell {self.modell} ist kein Preis hinterlegt – "
+                f"was {self.bilder} Bilder kosten, lässt sich hier nicht "
+                "sagen. Nachzusehen in der Preisliste von Anthropic."
+            )
         return (
             f"{self.bilder} Bilder verschlagworten{weg} kostet {betrag} "
             f"(Preisstand {self.stand})."
@@ -212,13 +258,13 @@ def kosten_schaetzen(
     Hälfte des Höchstwerts angesetzt - volle 1500 Token braucht eine
     Verschlagwortung praktisch nie.
     """
-    ein_preis, aus_preis = PREISE.get(modell, PREISE[MODELL])
+    (ein_preis, aus_preis), bekannt = preis_fuer(modell)
     ein = (token_je_bild + GRUNDTOKEN) * bilder
     aus = (ANTWORT_TOKEN // 2) * bilder
     dollar = (ein * ein_preis + aus * aus_preis) / 1_000_000
     if stapel:
         dollar *= STAPEL_ANTEIL
-    return Schaetzung(bilder, token_je_bild, modell, stapel, dollar)
+    return Schaetzung(bilder, token_je_bild, modell, stapel, dollar, PREISE_STAND, bekannt)
 
 
 def _bildblock(vorschau: Vorschau) -> dict[str, Any]:

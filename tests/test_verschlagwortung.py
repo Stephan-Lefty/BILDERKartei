@@ -246,9 +246,27 @@ class KostenTest(unittest.TestCase):
         self.assertAlmostEqual(stapel.dollar, einzeln.dollar / 2, places=6)
 
     def test_haiku_ist_deutlich_billiger_als_opus(self):
-        opus = v.kosten_schaetzen(100, 350, modell="claude-opus-4-8")
-        haiku = v.kosten_schaetzen(100, 350, modell="claude-haiku-4-5")
+        opus = v.kosten_schaetzen(100, 350, modell="claude-opus-5-5")
+        haiku = v.kosten_schaetzen(100, 350, modell="claude-haiku-5-5")
         self.assertGreater(opus.dollar / haiku.dollar, 4)
+
+    def test_unbekanntes_modell_erfindet_keinen_preis(self):
+        """Ein Auffangnetz darf keine Auskunft erfinden.
+
+        Vorher kam für ein Modell ohne Preiseintrag stillschweigend der
+        Preis des Vorgabemodells zurück. Aufgefallen, als
+        `claude-opus-4-8` kurz aus der Liste fiel und für ein
+        Opus-Modell der Haiku-Preis erschien – ein Fünfzigstel.
+        """
+        s = v.kosten_schaetzen(100, 350, modell="claude-gibtesnicht-9")
+        self.assertFalse(s.preis_bekannt)
+        self.assertIn("kein Preis hinterlegt", s.als_satz())
+        self.assertNotIn("kostet etwa", s.als_satz())
+
+    def test_bekanntes_modell_sagt_den_preis(self):
+        s = v.kosten_schaetzen(100, 350, modell="claude-haiku-5-5")
+        self.assertTrue(s.preis_bekannt)
+        self.assertIn("kostet", s.als_satz())
 
     def test_groessere_bilder_kosten_mehr(self):
         klein = v.kosten_schaetzen(100, 350)
