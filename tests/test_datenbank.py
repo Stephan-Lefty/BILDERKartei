@@ -1,0 +1,243 @@
+"""Die Kartei.
+
+Der Kern der Prüfung ist die Trennung von Inhalt und Fundort: Dasselbe
+Foto an fünf Stellen wird einmal verschlagwortet und einmal bezahlt.
+"""
+
+from __future__ import annotations
+
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from bilderkartei import datenbank
+from bilderkartei.erkennung import Befund
+
+
+def befund(pfad: str, groesse: int = 100, hash_: str = "aa", typ: str = "JPEG") -> Befund:
+    return Befund(
+        pfad=Path(pfad),
+        groesse=groesse,
+        kopf_hash=hash_,
+        typ=typ,
+        typ_endung="JPG",
+        endung_passt=True,
+        ist_roh=False,
+    )
+
+
+class KarteiTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.arbeit = Path(tempfile.mkdtemp(prefix="bk-test-"))
+        self.kartei = datenbank.Kartei.oeffnen(self.arbeit / "kartei.sqlite")
+
+    def tearDown(self) -> None:
+        self.kartei.schliessen()
+        shutil.rmtree(self.arbeit, ignore_errors=True)
+
+    # -- Inhalt und Fundort ------------------------------------------------
+
+    def test_neues_bild_ist_neu(self):
+        _, neu = self.kartei.fundort_merken(befund("/a/bild.jpg"))
+        self.assertTrue(neu)
+
+    def test_dasselbe_bild_an_zwei_orten_ist_ein_bild(self):
+        id1, neu1 = self.kartei.fundort_merken(befund("/a/bild.jpg"))
+        id2, neu2 = self.kartei.fundort_merken(befund("/b/kopie.jpg"))
+        self.assertEqual(id1, id2)
+        self.assertTrue(neu1)
+        self.assertFalse(neu2, "Die Kopie darf keine zweite Verschlagwortung auslösen")
+        self.assertEqual(self.kartei.zahlen().bilder, 1)
+        self.assertEqual(self.kartei.zahlen().fundorte, 2)
+
+    def test_verschiedene_bilder_bleiben_getrennt(self):
+        id1, _ = self.kartei.fundort_merken(befund("/a/eins.jpg", hash_="aa"))
+        id2, _ = self.kartei.fundort_merken(befund("/a/zwei.jpg", hash_="bb"))
+        self.assertNotEqual(id1, id2)
+
+    def test_gleiche_groesse_anderer_hash_ist_ein_anderes_bild(self):
+        id1, _ = self.kartei.fundort_merken(befund("/a/eins.jpg", 100, "aa"))
+        id2, _ = self.kartei.fundort_merken(befund("/a/zwei.jpg", 100, "bb"))
+        self.assertNotEqual(id1, id2)
+
+    def test_derselbe_pfad_zweimal_legt_nichts_doppelt_an(self):
+        self.kartei.fundort_merken(befund("/a/bild.jpg"))
+        self.kartei.fundort_merken(befund("/a/bild.jpg"))
+        self.assertEqual(self.kartei.zahlen().fundorte, 1)
+
+    def test_wiedergefundene_datei_gilt_nicht_mehr_als_fehlend(self):
+        self.kartei.fundort_merken(befund("/a/bild.jpg"))
+        self.kartei.als_fehlend_merken(Path("/a/bild.jpg"))
+        self.assertEqual(self.kartei.zahlen().fehlend, 1)
+        self.kartei.fundort_merken(befund("/a/bild.jpg"))
+        self.assertEqual(self.kartei.zahlen().fehlend, 0)
+
+    def test_fehlende_datei_verliert_ihre_tags_nicht(self):
+        """Ein abgezogener Stick sieht aus wie eine gelöschte Datei."""
+        bild_id, _ = self.kartei.fundort_merken(befund("/stick/bild.jpg"))
+        self.kartei.verschlagwortung_schreiben(
+            bild_id, ("natur", "nature"), [("baum", "tree")]
+        )
+        self.kartei.als_fehlend_merken(Path("/stick/bild.jpg"))
+        self.assertEqual(self.kartei.tags_von(bild_id), [("baum", "tree")])
+
+    # -- Verschlagwortung --------------------------------------------------
+
+    def test_verschlagwortung_wird_abgelegt(self):
+        bild_id, _ = self.kartei.fundort_merken(befund("/a/bild.jpg"))
+        self.kartei.verschlagwortung_schreiben(
+            bild_id,
+            kategorie=("landschaft", "landscape"),
+            tags=[("berg", "mountain"), ("schnee", "snow")],
+            beschreibung_de="Ein verschneiter Berg.",
+            beschreibung_en="A snowy mountain.",
+            enthaelt_personen=False,
+        )
+        self.assertEqual(
+            self.kartei.tags_von(bild_id), [("berg", "mountain"), ("schnee", "snow")]
+        )
+        self.assertEqual(self.kartei.zahlen().verschlagwortet, 1)
+        self.assertEqual(self.kartei.zahlen().offen, 0)
+
+    def test_erneute_verschlagwortung_ersetzt_statt_zu_haeufen(self):
+        bild_id, _ = self.kartei.fundort_merken(befund("/a/bild.jpg"))
+        self.kartei.verschlagwortung_schreiben(bild_id, ("x", "x"), [("alt", "old")])
+        self.kartei.verschlagwortung_schreiben(bild_id, ("y", "y"), [("neu", "new")])
+        self.assertEqual(self.kartei.tags_von(bild_id), [("neu", "new")])
+
+    def test_grossschreibung_erzeugt_kein_zweites_schlagwort(self):
+        bild_id, _ = self.kartei.fundort_merken(befund("/a/bild.jpg"))
+        self.kartei.verschlagwortung_schreiben(
+            bild_id, ("natur", "nature"), [("Berg", "Mountain"), ("berg", "mountain")]
+        )
+        self.assertEqual(len(self.kartei.tags_von(bild_id)), 1)
+
+    def test_offene_bilder_nennt_nur_erreichbare(self):
+        self.kartei.fundort_merken(befund("/a/da.jpg", hash_="aa"))
+        self.kartei.fundort_merken(befund("/a/weg.jpg", hash_="bb"))
+        self.kartei.als_fehlend_merken(Path("/a/weg.jpg"))
+        offen = self.kartei.offene_bilder()
+        self.assertEqual(len(offen), 1)
+        self.assertEqual(offen[0]["pfad"], "/a/da.jpg")
+
+    # -- Zusammenlegen -----------------------------------------------------
+
+    def test_zusammengelegtes_schlagwort_landet_an_der_hauptform(self):
+        self.kartei.zusammenlegen("tag", "gebirge", "berg")
+        bild_id, _ = self.kartei.fundort_merken(befund("/a/bild.jpg"))
+        self.kartei.verschlagwortung_schreiben(
+            bild_id, ("natur", "nature"), [("gebirge", "mountains")]
+        )
+        tags = self.kartei.tags_von(bild_id)
+        self.assertEqual([t[0] for t in tags], ["berg"])
+
+    def test_ringschluss_laeuft_nicht_endlos(self):
+        """A zeigt auf B, B auf A – darf keine Endlosschleife werden."""
+        self.kartei.zusammenlegen("tag", "a", "b")
+        self.kartei.zusammenlegen("tag", "b", "a")
+        bild_id, _ = self.kartei.fundort_merken(befund("/a/bild.jpg"))
+        self.kartei.verschlagwortung_schreiben(bild_id, ("x", "x"), [("a", "a")])
+        self.assertEqual(len(self.kartei.tags_von(bild_id)), 1)
+
+    def test_unbekannte_tabelle_wird_abgelehnt(self):
+        with self.assertRaises(ValueError):
+            self.kartei.zusammenlegen("bild; DROP TABLE bild", "a", "b")
+
+    # -- Suchen ------------------------------------------------------------
+
+    def _bild_mit_tags(self) -> int:
+        bild_id, _ = self.kartei.fundort_merken(befund("/a/bild.jpg"))
+        self.kartei.verschlagwortung_schreiben(
+            bild_id,
+            kategorie=("landschaft", "landscape"),
+            tags=[("berg", "mountain"), ("see", "lake")],
+            beschreibung_de="Ein Bergsee im Morgenlicht.",
+            beschreibung_en="A mountain lake at dawn.",
+            text_im_bild="Zugspitze 2962 m",
+        )
+        return bild_id
+
+    def test_suche_findet_ueber_deutsches_schlagwort(self):
+        self._bild_mit_tags()
+        self.assertEqual(len(self.kartei.suchen("berg")), 1)
+
+    def test_suche_findet_ueber_englisches_schlagwort(self):
+        """Der ganze Sinn der zweisprachigen Paare."""
+        self._bild_mit_tags()
+        self.assertEqual(len(self.kartei.suchen("lake")), 1)
+
+    def test_suche_findet_ueber_kategorie_und_beschreibung(self):
+        self._bild_mit_tags()
+        self.assertEqual(len(self.kartei.suchen("landschaft")), 1)
+        self.assertEqual(len(self.kartei.suchen("Morgenlicht")), 1)
+
+    def test_suche_findet_text_im_bild(self):
+        self._bild_mit_tags()
+        self.assertEqual(len(self.kartei.suchen("Zugspitze")), 1)
+
+    def test_suche_ignoriert_grossschreibung(self):
+        self._bild_mit_tags()
+        self.assertEqual(len(self.kartei.suchen("BERG")), 1)
+
+    def test_leere_suche_liefert_nichts(self):
+        self._bild_mit_tags()
+        self.assertEqual(self.kartei.suchen("   "), [])
+
+    def test_suche_zaehlt_ein_bild_einmal(self):
+        """Zwei passende Tags dürfen kein doppeltes Ergebnis erzeugen."""
+        bild_id, _ = self.kartei.fundort_merken(befund("/a/bild.jpg"))
+        self.kartei.verschlagwortung_schreiben(
+            bild_id, ("natur", "nature"), [("bergsee", "lake"), ("berghuette", "hut")]
+        )
+        self.assertEqual(len(self.kartei.suchen("berg")), 1)
+
+    def test_haeufige_tags_sind_nach_anzahl_sortiert(self):
+        for i, tags in enumerate([["a"], ["a", "b"], ["a", "b", "c"]]):
+            bild_id, _ = self.kartei.fundort_merken(befund(f"/a/{i}.jpg", hash_=f"h{i}"))
+            self.kartei.verschlagwortung_schreiben(
+                bild_id, ("x", "x"), [(t, t) for t in tags]
+            )
+        haeufig = self.kartei.haeufige_tags()
+        self.assertEqual([z["de"] for z in haeufig], ["a", "b", "c"])
+        self.assertEqual(haeufig[0]["anzahl"], 3)
+
+    # -- Ordner und Schema -------------------------------------------------
+
+    def test_ordner_wird_nicht_doppelt_angelegt(self):
+        self.kartei.ordner_merken(Path("/bilder"), True)
+        self.kartei.ordner_merken(Path("/bilder"), False)
+        ordner = self.kartei.ordner()
+        self.assertEqual(len(ordner), 1)
+        self.assertEqual(ordner[0]["mit_unterordnern"], 0)
+
+    def test_wal_ist_eingeschaltet(self):
+        modus = self.kartei.verbindung.execute("PRAGMA journal_mode").fetchone()[0]
+        self.assertEqual(modus.lower(), "wal")
+
+    def test_fremdschluessel_sind_scharf(self):
+        an = self.kartei.verbindung.execute("PRAGMA foreign_keys").fetchone()[0]
+        self.assertEqual(an, 1)
+
+    def test_geloeschtes_bild_nimmt_seine_fundorte_mit(self):
+        bild_id, _ = self.kartei.fundort_merken(befund("/a/bild.jpg"))
+        self.kartei.verbindung.execute("DELETE FROM bild WHERE id = ?", (bild_id,))
+        self.assertEqual(self.kartei.zahlen().fundorte, 0)
+
+    def test_zweimal_schliessen_ist_kein_fehler(self):
+        self.kartei.schliessen()
+        self.kartei.schliessen()  # darf nicht werfen
+
+    def test_neuere_kartei_wird_abgelehnt(self):
+        ort = self.arbeit / "neuer.sqlite"
+        kartei = datenbank.Kartei.oeffnen(ort)
+        kartei.verbindung.execute(
+            f"PRAGMA user_version = {datenbank.SCHEMA_FASSUNG + 1}"
+        )
+        kartei.schliessen()
+        with self.assertRaises(datenbank.KarteiZuNeu):
+            datenbank.Kartei.oeffnen(ort)
+
+
+if __name__ == "__main__":
+    unittest.main()

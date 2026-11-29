@@ -1,0 +1,531 @@
+"""Die Kartei selbst – SQLite, getrennt von den Bildern.
+
+**Bild und Fundort sind zwei Dinge.** Das ist die wichtigste Entscheidung
+hier, und sie stand im ersten Entwurf falsch: Eine einzige Tabelle mit
+eindeutigem Pfad *und* eindeutigem Fingerabdruck geht nicht auf, sobald
+dasselbe Foto zweimal im Archiv liegt – und das ist in gewachsenen
+Bilderordnern der Normalfall, nicht die Ausnahme (alte Sicherungen,
+Exporte, Kopien »zum Bearbeiten«).
+
+Also: Ein `bild` ist ein Inhalt und trägt die Verschlagwortung. Ein
+`fundort` ist ein Pfad und verweist darauf. Dasselbe Foto an fünf Stellen
+wird **einmal** verschlagwortet und damit einmal bezahlt. Wer eine Kopie
+löscht, verliert keine Tags.
+
+**Die Kartei ist die Wahrheit.** In den Bilddateien wird nichts verändert,
+also gibt es keine zweite Quelle, aus der sich die Tags wiederherstellen
+ließen. Daraus folgt alles Weitere: WAL, damit ein Absturz keine halbe
+Zeile hinterlässt, und die Sicherung in `sicherung.py`.
+
+**Verbindungen werden ausdrücklich geschlossen.** Unter Windows scheitert
+das Aufräumen eines Verzeichnisses mit offener SQLite-Datei an
+`WinError 32`. Bei MailBurg waren 62 Tests deswegen rot, und in dem
+ohnehin roten Lauf blieb ein echter Befund fünf Wochen unentdeckt. Deshalb
+ist `Kartei` ein Kontextmanager und `schliessen()` kein Beiwerk.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import pfade
+from .erkennung import Befund
+
+#: Wird erhöht, wenn sich das Schema so ändert, dass eine ältere Kartei
+#: nicht mehr passt. Wer das tut, schuldet drei Dinge: den Fehler fangen,
+#: einen gangbaren Ausweg nennen und ihn auch wirklich gangbar machen.
+SCHEMA_FASSUNG = 1
+
+SCHEMA = """
+PRAGMA foreign_keys = ON;
+
+-- Der Inhalt. Trägt die Verschlagwortung, kennt keinen Pfad.
+CREATE TABLE IF NOT EXISTS bild (
+    id              INTEGER PRIMARY KEY,
+    groesse         INTEGER NOT NULL,
+    kopf_hash       TEXT    NOT NULL,
+    dateityp        TEXT    NOT NULL,
+    ist_roh         INTEGER NOT NULL DEFAULT 0,
+    aufnahme_zeit   TEXT,
+    kamera          TEXT,
+    kategorie_id    INTEGER REFERENCES kategorie(id) ON DELETE SET NULL,
+    beschreibung_de TEXT,
+    beschreibung_en TEXT,
+    enthaelt_personen INTEGER,
+    text_im_bild    TEXT,
+    verschlagwortet TEXT,
+    modell          TEXT,
+    UNIQUE (groesse, kopf_hash)
+);
+
+-- Wo der Inhalt liegt. Mehrfach möglich.
+CREATE TABLE IF NOT EXISTS fundort (
+    id              INTEGER PRIMARY KEY,
+    bild_id         INTEGER NOT NULL REFERENCES bild(id) ON DELETE CASCADE,
+    pfad            TEXT    NOT NULL UNIQUE,
+    endung_passt    INTEGER NOT NULL DEFAULT 1,
+    zuerst_gesehen  TEXT    NOT NULL,
+    zuletzt_gesehen TEXT    NOT NULL,
+    fehlt_seit      TEXT
+);
+
+-- Schlagwörter, immer zweisprachig. haupt_id zeigt auf die Form, unter
+-- der zusammengelegt wurde; NULL heißt »ist selbst die Hauptform«.
+CREATE TABLE IF NOT EXISTS tag (
+    id       INTEGER PRIMARY KEY,
+    de       TEXT NOT NULL,
+    en       TEXT NOT NULL,
+    haupt_id INTEGER REFERENCES tag(id) ON DELETE SET NULL,
+    UNIQUE (de)
+);
+
+CREATE TABLE IF NOT EXISTS bild_tag (
+    bild_id INTEGER NOT NULL REFERENCES bild(id) ON DELETE CASCADE,
+    tag_id  INTEGER NOT NULL REFERENCES tag(id)  ON DELETE CASCADE,
+    PRIMARY KEY (bild_id, tag_id)
+);
+
+-- Kategorien sind wie Tags gebaut, aber es gibt genau eine je Bild.
+CREATE TABLE IF NOT EXISTS kategorie (
+    id       INTEGER PRIMARY KEY,
+    de       TEXT NOT NULL,
+    en       TEXT NOT NULL,
+    haupt_id INTEGER REFERENCES kategorie(id) ON DELETE SET NULL,
+    UNIQUE (de)
+);
+
+-- Ordner, die der Anwender aufgenommen hat.
+CREATE TABLE IF NOT EXISTS ordner (
+    id              INTEGER PRIMARY KEY,
+    pfad            TEXT NOT NULL UNIQUE,
+    mit_unterordnern INTEGER NOT NULL DEFAULT 1,
+    zuletzt_gelesen TEXT
+);
+
+CREATE INDEX IF NOT EXISTS fundort_bild   ON fundort(bild_id);
+CREATE INDEX IF NOT EXISTS fundort_fehlt  ON fundort(fehlt_seit);
+CREATE INDEX IF NOT EXISTS bild_finger    ON bild(groesse, kopf_hash);
+CREATE INDEX IF NOT EXISTS bild_kategorie ON bild(kategorie_id);
+CREATE INDEX IF NOT EXISTS bild_offen     ON bild(verschlagwortet);
+CREATE INDEX IF NOT EXISTS tag_haupt      ON tag(haupt_id);
+
+-- Volltext über die Beschreibungen. Tags sind strukturiert und werden
+-- über den Verbund gesucht; freie Sätze brauchen etwas anderes.
+CREATE VIRTUAL TABLE IF NOT EXISTS bild_text USING fts5(
+    beschreibung_de, beschreibung_en, text_im_bild,
+    content='bild', content_rowid='id', tokenize='unicode61'
+);
+
+CREATE TRIGGER IF NOT EXISTS bild_text_neu AFTER INSERT ON bild BEGIN
+    INSERT INTO bild_text(rowid, beschreibung_de, beschreibung_en, text_im_bild)
+    VALUES (new.id, new.beschreibung_de, new.beschreibung_en, new.text_im_bild);
+END;
+
+CREATE TRIGGER IF NOT EXISTS bild_text_weg AFTER DELETE ON bild BEGIN
+    INSERT INTO bild_text(bild_text, rowid, beschreibung_de, beschreibung_en, text_im_bild)
+    VALUES ('delete', old.id, old.beschreibung_de, old.beschreibung_en, old.text_im_bild);
+END;
+
+CREATE TRIGGER IF NOT EXISTS bild_text_neuer AFTER UPDATE ON bild BEGIN
+    INSERT INTO bild_text(bild_text, rowid, beschreibung_de, beschreibung_en, text_im_bild)
+    VALUES ('delete', old.id, old.beschreibung_de, old.beschreibung_en, old.text_im_bild);
+    INSERT INTO bild_text(rowid, beschreibung_de, beschreibung_en, text_im_bild)
+    VALUES (new.id, new.beschreibung_de, new.beschreibung_en, new.text_im_bild);
+END;
+"""
+
+
+class KarteiZuNeu(RuntimeError):
+    """Die Kartei stammt aus einer neueren Fassung des Programms."""
+
+
+def _jetzt() -> str:
+    """Zeitstempel in UTC, als ISO-8601 mit Zeitzone.
+
+    Ohne Zeitzone wäre nach einem Umzug in eine andere Zone nicht mehr
+    feststellbar, was gemeint war - und ein Bildarchiv überlebt Umzüge.
+    """
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+@dataclass(frozen=True)
+class Zahlen:
+    """Was in der Kartei steht – für die Statuszeile."""
+
+    bilder: int
+    fundorte: int
+    verschlagwortet: int
+    offen: int
+    fehlend: int
+    tags: int
+    kategorien: int
+
+
+class Kartei:
+    """Die geöffnete Kartei.
+
+    Als Kontextmanager benutzen::
+
+        with Kartei.oeffnen() as kartei:
+            kartei.fundort_merken(befund)
+
+    Wer sie von Hand öffnet, ruft am Ende `schliessen()` – siehe der
+    Hinweis zu `WinError 32` im Modulkopf.
+    """
+
+    def __init__(self, verbindung: sqlite3.Connection, ort: Path) -> None:
+        self.verbindung = verbindung
+        self.ort = ort
+
+    # -- Auf- und Zumachen ------------------------------------------------
+
+    @classmethod
+    def oeffnen(cls, ort: Path | None = None) -> "Kartei":
+        """Die Kartei öffnen und bei Bedarf anlegen."""
+        ziel = ort or pfade.kartei_datei()
+        pfade.anlegen(ziel.parent)
+        verbindung = sqlite3.connect(ziel, isolation_level=None)
+        verbindung.row_factory = sqlite3.Row
+        # WAL: Lesen und Schreiben behindern sich nicht. Bei einem Durchlauf
+        # über zehntausend Bilder soll die Oberfläche weiter antworten.
+        verbindung.execute("PRAGMA journal_mode = WAL")
+        # NORMAL statt FULL: Bei WAL ist das auch nach einem Stromausfall
+        # konsistent, nur die letzten Sekunden können fehlen. Das ist der
+        # richtige Tausch - die Bilder selbst sind ja unberührt.
+        verbindung.execute("PRAGMA synchronous = NORMAL")
+        verbindung.execute("PRAGMA foreign_keys = ON")
+        kartei = cls(verbindung, ziel)
+        kartei._schema_sicherstellen()
+        return kartei
+
+    def _schema_sicherstellen(self) -> None:
+        vorhanden = self.verbindung.execute("PRAGMA user_version").fetchone()[0]
+        if vorhanden > SCHEMA_FASSUNG:
+            self.verbindung.close()
+            raise KarteiZuNeu(
+                f"Diese Kartei wurde mit einer neueren Fassung angelegt "
+                f"(Schema {vorhanden}, dieses Programm kann {SCHEMA_FASSUNG}).\n"
+                "Bitte BILDERKartei aktualisieren."
+            )
+        self.verbindung.executescript(SCHEMA)
+        self.verbindung.execute(f"PRAGMA user_version = {SCHEMA_FASSUNG}")
+
+    def schliessen(self) -> None:
+        """Alles zumachen. Mehrfach aufrufbar."""
+        try:
+            # Das Schreibprotokoll in die Hauptdatei falten, damit eine
+            # Sicherung oder ein Kopieren danach alles enthält.
+            self.verbindung.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except sqlite3.Error:
+            # Schon geschlossen oder keine Schreibrechte. Kein Grund,
+            # das Schließen selbst scheitern zu lassen.
+            pass
+        self.verbindung.close()
+
+    def __enter__(self) -> "Kartei":
+        return self
+
+    def __exit__(self, *_ausnahme: object) -> None:
+        self.schliessen()
+
+    # -- Bilder und Fundorte ----------------------------------------------
+
+    def bild_id_fuer(self, groesse: int, kopf_hash: str) -> int | None:
+        """Ob dieser Inhalt schon bekannt ist – unabhängig vom Pfad."""
+        zeile = self.verbindung.execute(
+            "SELECT id FROM bild WHERE groesse = ? AND kopf_hash = ?",
+            (groesse, kopf_hash),
+        ).fetchone()
+        return zeile["id"] if zeile else None
+
+    def fundort_merken(self, befund: Befund) -> tuple[int, bool]:
+        """Einen Fund in die Kartei schreiben.
+
+        Gibt die Bildkennung zurück und ob das Bild **neu** ist – also noch
+        verschlagwortet werden muss. Dasselbe Bild an einem zweiten Ort
+        liefert `False`: Es bekommt einen Fundort dazu, aber keine zweite
+        Verschlagwortung.
+
+        Ein Fundort, der schon bekannt ist, wird aufgefrischt statt
+        verdoppelt; `fehlt_seit` wird dabei gelöscht, denn die Datei ist
+        offensichtlich wieder da.
+        """
+        jetzt = _jetzt()
+        bild_id = self.bild_id_fuer(befund.groesse, befund.kopf_hash)
+        neu = bild_id is None
+        if neu:
+            zeiger = self.verbindung.execute(
+                "INSERT INTO bild (groesse, kopf_hash, dateityp, ist_roh) "
+                "VALUES (?, ?, ?, ?)",
+                (befund.groesse, befund.kopf_hash, befund.typ, int(befund.ist_roh)),
+            )
+            bild_id = int(zeiger.lastrowid)
+
+        self.verbindung.execute(
+            "INSERT INTO fundort (bild_id, pfad, endung_passt, zuerst_gesehen, zuletzt_gesehen) "
+            "VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(pfad) DO UPDATE SET "
+            "  bild_id = excluded.bild_id, "
+            "  endung_passt = excluded.endung_passt, "
+            "  zuletzt_gesehen = excluded.zuletzt_gesehen, "
+            "  fehlt_seit = NULL",
+            (bild_id, str(befund.pfad), int(befund.endung_passt), jetzt, jetzt),
+        )
+        return int(bild_id), neu
+
+    def als_fehlend_merken(self, pfad: Path) -> None:
+        """Eine Datei, die an ihrem Platz nicht mehr liegt.
+
+        Gelöscht wird nichts. Ein abgezogener USB-Stick sieht genauso aus
+        wie ein gelöschtes Bild, und Tags wegzuwerfen, weil eine Platte
+        gerade nicht angesteckt ist, wäre nicht zu reparieren.
+        """
+        self.verbindung.execute(
+            "UPDATE fundort SET fehlt_seit = COALESCE(fehlt_seit, ?) WHERE pfad = ?",
+            (_jetzt(), str(pfad)),
+        )
+
+    def pfade_von(self, bild_id: int) -> list[Path]:
+        """Alle Orte, an denen dieses Bild liegt – vorhandene zuerst."""
+        return [
+            Path(z["pfad"])
+            for z in self.verbindung.execute(
+                "SELECT pfad FROM fundort WHERE bild_id = ? "
+                "ORDER BY fehlt_seit IS NOT NULL, pfad",
+                (bild_id,),
+            )
+        ]
+
+    def offene_bilder(self, grenze: int | None = None) -> list[sqlite3.Row]:
+        """Bilder ohne Verschlagwortung, mit einem vorhandenen Fundort.
+
+        Ohne Fundort nützt die schönste Verschlagwortung nichts - das Bild
+        wäre nicht zu lesen. Und ein Bild, dessen einzige Kopie auf einer
+        abgezogenen Platte liegt, soll den Lauf nicht mit Lesefehlern
+        füllen.
+        """
+        sql = (
+            "SELECT b.id, b.ist_roh, b.dateityp, "
+            "  (SELECT f.pfad FROM fundort f "
+            "    WHERE f.bild_id = b.id AND f.fehlt_seit IS NULL "
+            "    ORDER BY f.id LIMIT 1) AS pfad "
+            "FROM bild b "
+            "WHERE b.verschlagwortet IS NULL "
+            "  AND pfad IS NOT NULL "
+            "ORDER BY b.id"
+        )
+        if grenze is not None:
+            sql += f" LIMIT {int(grenze)}"
+        return list(self.verbindung.execute(sql))
+
+    # -- Schlagwörter ------------------------------------------------------
+
+    def _begriff_id(self, tabelle: str, de: str, en: str) -> int:
+        """Ein Schlagwort oder eine Kategorie holen oder anlegen.
+
+        Verglichen wird über die deutsche Form in Kleinschreibung. Claude
+        liefert zwar kleingeschrieben, aber darauf allein sollte sich eine
+        Datenbank nicht verlassen - sonst stehen »Berge« und »berge« als
+        zwei Begriffe nebeneinander.
+        """
+        schluessel = de.strip().casefold()
+        if not schluessel:
+            raise ValueError("Ein Schlagwort ohne deutsche Form gibt es nicht")
+        zeile = self.verbindung.execute(
+            f"SELECT id FROM {tabelle} WHERE de = ?", (schluessel,)  # noqa: S608
+        ).fetchone()
+        if zeile:
+            return int(zeile["id"])
+        zeiger = self.verbindung.execute(
+            f"INSERT INTO {tabelle} (de, en) VALUES (?, ?)",  # noqa: S608
+            (schluessel, en.strip().casefold()),
+        )
+        return int(zeiger.lastrowid)
+
+    def _hauptform(self, tabelle: str, begriff_id: int) -> int:
+        """Der Kette von Zusammenlegungen bis zur Hauptform folgen.
+
+        Mit Deckel: Ein Ring (A zeigt auf B, B auf A) würde sonst ewig
+        laufen. Entstehen kann er durch zwei Zusammenlegungen in falscher
+        Reihenfolge; das ist unwahrscheinlich, aber eine Endlosschleife in
+        einem Suchvorgang sieht wie ein abgestürztes Programm aus.
+        """
+        gesehen = {begriff_id}
+        aktuell = begriff_id
+        for _ in range(16):
+            zeile = self.verbindung.execute(
+                f"SELECT haupt_id FROM {tabelle} WHERE id = ?", (aktuell,)  # noqa: S608
+            ).fetchone()
+            if zeile is None or zeile["haupt_id"] is None:
+                return aktuell
+            aktuell = int(zeile["haupt_id"])
+            if aktuell in gesehen:
+                return begriff_id
+            gesehen.add(aktuell)
+        return aktuell
+
+    def zusammenlegen(self, tabelle: str, von_de: str, auf_de: str) -> None:
+        """Zwei Schlagwörter zu einem machen, ohne eines zu verlieren.
+
+        »Gebirge« wird zu »berge«, aber »gebirge« bleibt als Verweis
+        stehen: Wer danach sucht, soll weiter fündig werden, und wer die
+        Zusammenlegung rückgängig machen will, braucht den alten Begriff.
+        """
+        if tabelle not in ("tag", "kategorie"):
+            raise ValueError(f"Unbekannte Tabelle: {tabelle!r}")
+        von = self._begriff_id(tabelle, von_de, von_de)
+        auf = self._begriff_id(tabelle, auf_de, auf_de)
+        if von == auf:
+            return
+        self.verbindung.execute(
+            f"UPDATE {tabelle} SET haupt_id = ? WHERE id = ?", (auf, von)  # noqa: S608
+        )
+
+    def verschlagwortung_schreiben(
+        self,
+        bild_id: int,
+        kategorie: tuple[str, str],
+        tags: list[tuple[str, str]],
+        beschreibung_de: str = "",
+        beschreibung_en: str = "",
+        enthaelt_personen: bool | None = None,
+        text_im_bild: str | None = None,
+        modell: str = "",
+    ) -> None:
+        """Das Ergebnis eines Durchgangs ablegen.
+
+        Alles in einem Vorgang: Entweder steht die Verschlagwortung
+        vollständig da, oder gar nicht. Ein Bild mit Kategorie, aber ohne
+        Tags sähe aus wie ein Bild, das Claude nichts eingefallen ist - und
+        würde nie wieder angefasst.
+        """
+        with self.verbindung:  # öffnet eine Transaktion, schließt sie sauber
+            self.verbindung.execute("BEGIN")
+            kategorie_id = self._hauptform(
+                "kategorie", self._begriff_id("kategorie", *kategorie)
+            )
+            self.verbindung.execute(
+                "UPDATE bild SET kategorie_id = ?, beschreibung_de = ?, "
+                "  beschreibung_en = ?, enthaelt_personen = ?, text_im_bild = ?, "
+                "  verschlagwortet = ?, modell = ? "
+                "WHERE id = ?",
+                (
+                    kategorie_id,
+                    beschreibung_de,
+                    beschreibung_en,
+                    None if enthaelt_personen is None else int(enthaelt_personen),
+                    text_im_bild,
+                    _jetzt(),
+                    modell,
+                    bild_id,
+                ),
+            )
+            self.verbindung.execute("DELETE FROM bild_tag WHERE bild_id = ?", (bild_id,))
+            for de, en in tags:
+                if not de.strip():
+                    continue
+                tag_id = self._hauptform("tag", self._begriff_id("tag", de, en))
+                self.verbindung.execute(
+                    "INSERT OR IGNORE INTO bild_tag (bild_id, tag_id) VALUES (?, ?)",
+                    (bild_id, tag_id),
+                )
+
+    # -- Suchen ------------------------------------------------------------
+
+    def suchen(self, ausdruck: str, grenze: int = 500) -> list[sqlite3.Row]:
+        """Über Schlagwörter, Kategorie und Beschreibung suchen.
+
+        Ein Suchwort trifft ein Bild, wenn es in einem Schlagwort steckt,
+        in der Kategorie oder in einem der Beschreibungstexte - in beiden
+        Sprachen. Wer »mountain« eingibt, findet dieselben Bilder wie bei
+        »berge«; das ist der ganze Sinn der zweisprachigen Tagpaare.
+        """
+        wort = ausdruck.strip().casefold()
+        if not wort:
+            return []
+        muster = f"%{wort}%"
+        return list(
+            self.verbindung.execute(
+                "SELECT DISTINCT b.id, b.dateityp, b.ist_roh, b.beschreibung_de, "
+                "  k.de AS kategorie_de, k.en AS kategorie_en, "
+                "  (SELECT f.pfad FROM fundort f WHERE f.bild_id = b.id "
+                "    ORDER BY f.fehlt_seit IS NOT NULL, f.id LIMIT 1) AS pfad, "
+                "  (SELECT COUNT(*) FROM fundort f WHERE f.bild_id = b.id) AS orte "
+                "FROM bild b "
+                "LEFT JOIN kategorie k ON k.id = b.kategorie_id "
+                "LEFT JOIN bild_tag bt ON bt.bild_id = b.id "
+                "LEFT JOIN tag t ON t.id = bt.tag_id "
+                "WHERE t.de LIKE ? OR t.en LIKE ? "
+                "   OR k.de LIKE ? OR k.en LIKE ? "
+                "   OR b.beschreibung_de LIKE ? OR b.beschreibung_en LIKE ? "
+                "   OR b.text_im_bild LIKE ? "
+                "ORDER BY b.id DESC LIMIT ?",
+                (muster, muster, muster, muster, muster, muster, muster, grenze),
+            )
+        )
+
+    def tags_von(self, bild_id: int) -> list[tuple[str, str]]:
+        """Die Schlagwörter eines Bildes, deutsch und englisch."""
+        return [
+            (z["de"], z["en"])
+            for z in self.verbindung.execute(
+                "SELECT t.de, t.en FROM bild_tag bt "
+                "JOIN tag t ON t.id = bt.tag_id "
+                "WHERE bt.bild_id = ? ORDER BY t.de",
+                (bild_id,),
+            )
+        ]
+
+    def haeufige_tags(self, grenze: int = 50) -> list[sqlite3.Row]:
+        """Die meistvergebenen Schlagwörter – für die Seitenleiste."""
+        return list(
+            self.verbindung.execute(
+                "SELECT t.de, t.en, COUNT(*) AS anzahl FROM bild_tag bt "
+                "JOIN tag t ON t.id = bt.tag_id "
+                "GROUP BY t.id ORDER BY anzahl DESC, t.de LIMIT ?",
+                (grenze,),
+            )
+        )
+
+    # -- Ordner und Zahlen -------------------------------------------------
+
+    def ordner_merken(self, pfad: Path, mit_unterordnern: bool = True) -> None:
+        self.verbindung.execute(
+            "INSERT INTO ordner (pfad, mit_unterordnern) VALUES (?, ?) "
+            "ON CONFLICT(pfad) DO UPDATE SET mit_unterordnern = excluded.mit_unterordnern",
+            (str(pfad), int(mit_unterordnern)),
+        )
+
+    def ordner(self) -> list[sqlite3.Row]:
+        return list(self.verbindung.execute("SELECT * FROM ordner ORDER BY pfad"))
+
+    def zahlen(self) -> Zahlen:
+        """Alles, was die Statuszeile braucht – in einer Abfrage."""
+        z = self.verbindung.execute(
+            "SELECT "
+            " (SELECT COUNT(*) FROM bild) AS bilder, "
+            " (SELECT COUNT(*) FROM fundort) AS fundorte, "
+            " (SELECT COUNT(*) FROM bild WHERE verschlagwortet IS NOT NULL) AS fertig, "
+            " (SELECT COUNT(*) FROM bild WHERE verschlagwortet IS NULL) AS offen, "
+            " (SELECT COUNT(*) FROM fundort WHERE fehlt_seit IS NOT NULL) AS fehlend, "
+            " (SELECT COUNT(*) FROM tag) AS tags, "
+            " (SELECT COUNT(*) FROM kategorie) AS kategorien"
+        ).fetchone()
+        return Zahlen(
+            bilder=z["bilder"],
+            fundorte=z["fundorte"],
+            verschlagwortet=z["fertig"],
+            offen=z["offen"],
+            fehlend=z["fehlend"],
+            tags=z["tags"],
+            kategorien=z["kategorien"],
+        )
+
+
+def kurz_oeffnen(ort: Path | None = None):
+    """Für einzelne Abfragen: `with kurz_oeffnen() as kartei: ...`"""
+    return closing(Kartei.oeffnen(ort))

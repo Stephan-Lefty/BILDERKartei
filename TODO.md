@@ -3,24 +3,18 @@
 Offene Punkte für BILDERKartei. Erledigtes wandert ins
 [CHANGELOG.md](CHANGELOG.md), nicht in eine Häkchenliste.
 
-## Als Nächstes dran (Montag, 01.12.2026)
+## Als Nächstes dran
 
-1. **`datenbank.py`** – SQLite mit WAL, Schema für Dateien, Tags und
-   Kategorien. Die Tabelle `datei` steht im Entwurf (Pfad, Größe,
-   Kopf-Hash, Dateityp, `endung_passt`, Aufnahmezeit, Kamera). Dazu
-   Tabellen für Tags in beiden Sprachen und eine Alias-Tabelle für
-   zusammengelegte Begriffe.
-2. **`sicherung.py`** – über `sqlite3.Connection.backup()`, **nicht**
-   über Dateikopie. Eine laufende Datenbank mit `cp` zu sichern erzeugt
-   eine in sich widersprüchliche Datei, die beim Zurücksichern erst
-   Jahre später auffällt; genau das ist bei MailBurg passiert.
-   Rücksicherungsprobe gehört in die Tests.
-3. **`vorschau.py`** – RAW-Vorschau über
-   `exiftool -b -PreviewImage -JpgFromRaw`, Rückfall auf
-   `darktable-cli`, für JPEG/PNG direkt über Pillow.
-4. **`verschlagwortung.py`** – Claude-API, Schema mit zweisprachigen
-   Tagpaaren, Kostenschätzung vor dem Start.
-5. **Das Fenster.**
+1. **`verschlagwortung.py`** – Claude-API, Schema mit zweisprachigen
+   Tagpaaren, Kostenschätzung vor dem Start. Einzelabfrage über
+   `messages.parse()`, Batch-Weg für den Erstlauf (halber Preis).
+2. **Das Fenster.** Ein Fenster, PySide6: Ordner wählen, Bilder suchen,
+   Kosten sehen, verschlagworten, nach Tags durchsuchen, im
+   Bildbearbeitungsprogramm öffnen.
+3. **`werkzeuge/lesbarkeit.py`** aus MailBurg übernehmen – prüft jedes
+   Fenster bei 9 bis 24 pt auf abgeschnittenen Text. Gehört in die CI,
+   nicht in die Erinnerung.
+4. **CI-Workflow**, AppStream, Desktop-Datei, README in beiden Sprachen.
 
 ## Offen und noch nicht entschieden
 
