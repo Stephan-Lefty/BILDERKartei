@@ -530,3 +530,75 @@ class AufraeumenTest(unittest.TestCase):
         werk.vorschlagen(["berg", "gebirge"])
         bild_lauf = v.kosten_schaetzen(1, 900).dollar
         self.assertLess(werk.kosten_bisher(), bild_lauf)
+
+
+class GattungenTest(unittest.TestCase):
+    """Die festen fotografischen Gattungen.
+
+    Stephans Vorgabe vom 29.11.2026: »sowas wie nahaufnahme,
+    Landschaft, Streetfotografie, farbig, schwarzweiss, Studio«,
+    ergänzt um »Natur« und »Biking«.
+    """
+
+    def _antwort(self, gattungen, tags=None):
+        return json.dumps({
+            "kategorie": {"de": "Natur", "en": "Nature"},
+            "gattungen": gattungen,
+            "tags": tags or [{"de": "berg", "en": "mountain"}],
+            "beschreibung_de": "x", "beschreibung_en": "x",
+            "enthaelt_personen": False, "text_im_bild": None,
+        })
+
+    def test_gattung_wird_zum_schlagwort(self):
+        e = v.antwort_auspacken(self._antwort(["landschaft"]))
+        self.assertIn(("landschaft", "landscape"), e.tags)
+
+    def test_gattungen_stehen_vorn(self):
+        """Die Liste geht vom Allgemeinen zum Besonderen."""
+        e = v.antwort_auspacken(self._antwort(["luftaufnahme"]))
+        self.assertEqual(e.tags[0], ("luftaufnahme", "aerial"))
+
+    def test_englische_form_kommt_aus_der_tabelle(self):
+        """Sonst stünde mal »close-up«, mal »closeup« in der Kartei.
+
+        Das Modell liefert nur den deutschen Namen; die Übersetzung
+        hier zu nehmen statt dort ist der ganze Zweck der festen Liste.
+        """
+        e = v.antwort_auspacken(self._antwort(["nahaufnahme"]))
+        self.assertIn(("nahaufnahme", "close-up"), e.tags)
+
+    def test_erfundene_gattung_wird_verworfen(self):
+        e = v.antwort_auspacken(self._antwort(["gibtesnicht", "studio"]))
+        namen = [de for de, _ in e.tags]
+        self.assertIn("studio", namen)
+        self.assertNotIn("gibtesnicht", namen)
+
+    def test_keine_doppelung_mit_den_freien_schlagwoertern(self):
+        """Nennt das Modell »landschaft« beides Mal, bleibt eines."""
+        e = v.antwort_auspacken(
+            self._antwort(["landschaft"], [{"de": "landschaft", "en": "scenery"}])
+        )
+        self.assertEqual(sum(1 for de, _ in e.tags if de == "landschaft"), 1)
+        self.assertIn(("landschaft", "landscape"), e.tags)
+
+    def test_ohne_gattung_geht_es_auch(self):
+        """Eine falsche Gattung ist schlechter als keine."""
+        e = v.antwort_auspacken(self._antwort([]))
+        self.assertEqual(e.tags, [("berg", "mountain")])
+
+    def test_stephans_vorgaben_sind_alle_da(self):
+        for name in ("nahaufnahme", "landschaft", "streetfotografie",
+                     "studio", "natur", "biking"):
+            with self.subTest(gattung=name):
+                self.assertIn(name, v.GATTUNGEN)
+
+    def test_das_schema_verlangt_die_gattungen(self):
+        """Ohne »required« lässt das Modell das Feld gelegentlich weg."""
+        self.assertIn("gattungen", v.SCHEMA["required"])
+        enum = v.SCHEMA["properties"]["gattungen"]["items"]["enum"]
+        self.assertEqual(sorted(enum), sorted(v.GATTUNGEN))
+
+    def test_allerweltswoerter_sind_untersagt(self):
+        """»foto« stand im ersten echten Lauf in der Antwort."""
+        for wort in ("»foto«", "»bild«", "»aufnahme«"):
+            self.assertIn(wort, v.SYSTEM)

@@ -3,16 +3,32 @@
 Offene Punkte für BILDERKartei. Erledigtes wandert ins
 [CHANGELOG.md](CHANGELOG.md), nicht in eine Häkchenliste.
 
-## Als Nächstes dran
+## Als Nächstes dran (30.11.2026)
 
-1. **Der erste echte Lauf mit einem Schlüssel.** Alles andere steht;
-   geprüft ist es gegen einen nachgestellten Dienst, also gegen eigene
-   Annahmen. Erst der echte Lauf zeigt, ob das Schema angenommen wird
-   und die Schlagwörter brauchbar sind.
-2. **Tests für die Oberfläche** – bisher ist sie nur durch
-   `lesbarkeit.py`, einen Durchstich und von Hand geprüft.
+1. **Die 30er-Probe laufen lassen.** Der Schlüssel liegt seit dem
+   29.11. vor, der erste echte Aufruf über ein Bild ist durch: Schema
+   angenommen, Antwort brauchbar (»distel, samenstand, gegenlicht«),
+   0,048 Cent. Die Probe wurde dann angehalten, um die Gattungen noch
+   mit aufzunehmen – sie wären nachträglich nur durch einen zweiten
+   bezahlten Durchlauf zu bekommen.
+2. **farbig/schwarzweiß aus dem Bild messen.** Beschlossen am 29.11.,
+   noch nicht gebaut. Gehört *nicht* zu den Gattungen: Die Sättigung
+   sagt es eindeutig, das ist verlässlicher als ein Modell, kostet
+   nichts und gilt auch für Bilder, die nie durch Claude gehen – wie
+   schon Monat, Jahr und Kamera.
+3. **Die freien Schlagwörter hinterher bündeln.** Stephans Frage vom
+   29.11. Das Aufräum-Werkzeug steht; sinnvoll wird es erst, wenn
+   genug Schlagwörter da sind, also nach dem großen Lauf.
 
 ## Offen und noch nicht entschieden
+
+- **Der Stapelweg ist nie gegen die echte API gelaufen.** Der
+  Einzelweg seit dem 29.11. schon. Die sechs Pakete à 1000 sind damit
+  weiterhin nur gegen nachgebaute Antworten geprüft.
+- **»foto« als Schlagwort.** Stand im ersten echten Lauf in der
+  Antwort und passt auf jedes Bild. Der Systemprompt untersagt es
+  jetzt samt »bild«, »aufnahme«, »fotografie« – ob das reicht, zeigt
+  erst die Probe.
 
 - **Rohdateien anderer Hersteller.** Am 29.11.2026 an 407 Sony-ARW
   geprüft, fehlerfrei. Canon, Nikon, Fuji und die übrigen sind damit

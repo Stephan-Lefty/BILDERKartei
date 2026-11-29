@@ -128,8 +128,16 @@ echo "Programm wird installiert …"
 # setuptools warnt bei jedem editierbaren Einbau vor gleichnamigen
 # Ordnern im Arbeitsverzeichnis; das sieht nach einem Problem aus und ist
 # keines. Verschluckt wird sie nicht - geht etwas schief, steht alles da.
+#
+# anthropic wird ausdrücklich dazu installiert. Es steht als Zusatz in
+# der pyproject, und --no-deps überging auch den - die Umgebung war
+# damit fertig eingerichtet und konnte trotzdem kein einziges Bild
+# verschlagworten. Aufgefallen beim ersten echten Lauf, nicht beim
+# Testen: Die Tests bauen die Antworten nach und brauchen das Paket
+# nicht. Es ist reines Python, ohne Qt daneben.
 if ! ausgabe="$("$VENV/bin/pip" install --quiet --upgrade pip 2>&1 \
-        && "$VENV/bin/pip" install --quiet --no-deps -e "$QUELLE" 2>&1)"; then
+        && "$VENV/bin/pip" install --quiet --no-deps -e "$QUELLE" 2>&1 \
+        && "$VENV/bin/pip" install --quiet "anthropic>=0.40" 2>&1)"; then
     rot "Die Installation ist fehlgeschlagen:"
     echo "$ausgabe"
     exit 1

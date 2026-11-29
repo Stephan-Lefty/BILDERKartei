@@ -82,6 +82,37 @@ ANTWORT_TOKEN = 1500
 #: Aufschlag - eine zu niedrige Schätzung ist die unangenehmere.
 GRUNDTOKEN = 700
 
+#: Die fotografischen Gattungen, als feste Auswahl.
+#:
+#: Fest und nicht frei, weil das Modell sonst mal »makro«, mal
+#: »nahaufnahme«, mal »close-up« liefert – und wer in der Liste links
+#: auf eine Gattung klickt, bekäme nur ein Drittel seiner Bilder.
+#: Stephans Vorgabe vom 29.11.2026 nennt Nahaufnahme, Landschaft,
+#: Streetfotografie und Studio; die übrigen ergänzen das zu einem Satz,
+#: der ein gewachsenes Archiv abdeckt, ohne beliebig zu werden.
+#:
+#: Mehrere dürfen zutreffen: Eine Drohnenaufnahme einer Bergkette ist
+#: Luftaufnahme **und** Landschaft.
+GATTUNGEN: dict[str, str] = {
+    "nahaufnahme": "close-up",
+    "landschaft": "landscape",
+    "natur": "nature",
+    # Stephans Hobby und ein großer Teil des Archivs - als eigene
+    # Gattung, weil »fahrrad« als Motivwort etwas anderes meint: Das
+    # Rad am Gartenzaun ist kein Biking-Bild.
+    "biking": "biking",
+    "streetfotografie": "street photography",
+    "porträt": "portrait",
+    "studio": "studio",
+    "architektur": "architecture",
+    "tierfotografie": "wildlife",
+    "pflanzenfotografie": "plant photography",
+    "luftaufnahme": "aerial",
+    "nachtaufnahme": "night",
+    "innenaufnahme": "indoor",
+    "schnappschuss": "snapshot",
+}
+
 SYSTEM = (
     "Du verschlagwortest Fotos für ein privates Bildarchiv. Der Anwender "
     "sucht seine Bilder später über diese Schlagwörter wieder.\n\n"
@@ -93,7 +124,16 @@ SYSTEM = (
     "Schlagwort in Kleinschreibung und Einzahl, deutsch und englisch als "
     "Paar. Verwende gebräuchliche Wörter, wie sie jemand beim Suchen "
     "eintippen würde.\n\n"
-    "Wenn Text im Bild steht und lesbar ist, gib ihn wörtlich wieder."
+    "Wenn Text im Bild steht und lesbar ist, gib ihn wörtlich wieder.\n\n"
+    "Ordne das Bild außerdem einer oder mehreren Gattungen aus der "
+    "vorgegebenen Liste zu – nimm nur die, die wirklich zutreffen. Eine "
+    "Luftaufnahme einer Bergkette ist »luftaufnahme« und »landschaft«; "
+    "ein Teller Essen auf dem Küchentisch ist »nahaufnahme« und "
+    "»innenaufnahme«, aber kein »studio«. Trifft keine zu, lass die "
+    "Liste leer – eine falsche Gattung ist schlechter als keine.\n\n"
+    "Nenne keine Schlagwörter, die auf jedes Foto passen: »foto«, "
+    "»bild«, »aufnahme«, »fotografie«. Sie stehen in der Kartei bei "
+    "allen Bildern und helfen beim Suchen niemandem."
 )
 
 ANWEISUNG = "Verschlagworte dieses Bild."
@@ -112,6 +152,14 @@ SCHEMA: dict[str, Any] = {
             },
             "required": ["de", "en"],
             "additionalProperties": False,
+        },
+        "gattungen": {
+            "type": "array",
+            "description": (
+                "Die zutreffenden fotografischen Gattungen aus der Liste. "
+                "Mehrere sind erlaubt, keine auch."
+            ),
+            "items": {"type": "string", "enum": sorted(GATTUNGEN)},
         },
         "tags": {
             "type": "array",
@@ -145,6 +193,7 @@ SCHEMA: dict[str, Any] = {
     },
     "required": [
         "kategorie",
+        "gattungen",
         "tags",
         "beschreibung_de",
         "beschreibung_en",
@@ -346,6 +395,21 @@ def antwort_auspacken(text: str, modell: str = MODELL) -> Ergebnis:
     tags = _paare(inhalt.get("tags"))
     if not tags:
         raise VerschlagwortungFehlgeschlagen("In der Antwort fehlen die Schlagwörter.")
+
+    # Die Gattungen kommen als bloße Namen zurück und werden hier zu
+    # Schlagwörtern - mit der englischen Form aus GATTUNGEN, nicht mit
+    # der des Modells. Sonst stünde mal »close-up«, mal »closeup« in
+    # der Kartei, und die feste Auswahl hätte nichts gebracht.
+    #
+    # Sie stehen vorn, weil die Liste vom Allgemeinen zum Besonderen
+    # geht und eine Gattung das Allgemeinste ist, was ein Bild hat.
+    gattungen = [
+        (name, GATTUNGEN[name])
+        for name in inhalt.get("gattungen") or []
+        if isinstance(name, str) and name in GATTUNGEN
+    ]
+    bekannt = {de.casefold() for de, _ in gattungen}
+    tags = gattungen + [p for p in tags if p[0].casefold() not in bekannt]
 
     text_im_bild = inhalt.get("text_im_bild")
     personen = inhalt.get("enthaelt_personen")
