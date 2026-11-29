@@ -89,6 +89,8 @@ class Hauptfenster(QMainWindow):
         self.beschrifter: Verschlagworten | None = None
         self.speicher = vorschaubilder.Speicher()
         self.lupe = None
+        from .. import dienst as _dienst
+        self.dienstwahl = _dienst.laden()
         self._gewaehlter_ordner = ""
 
         self.setWindowTitle(PROGRAMM)
@@ -750,6 +752,11 @@ class Hauptfenster(QMainWindow):
             return
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(eintrag.data(PFAD)).parent)))
 
+    def _schluessel_eingeben_wenn_noetig(self) -> bool:
+        from .. import zugang
+
+        return zugang.vorhanden() or self._schluessel_eingeben()
+
     @Slot()
     def _schluessel_eingeben(self) -> bool:
         """Den Zugangsschlüssel abfragen. Wahr, wenn danach einer da ist."""
@@ -781,14 +788,9 @@ class Hauptfenster(QMainWindow):
     @Slot()
     def _verschlagworten(self) -> None:
         """Erst fragen, was es kostet – dann erst loslegen."""
-        from .. import verschlagwortung, zugang
+        from .. import dienst, verschlagwortung
         from ..vorschau import ZIELKANTE
-
-        # Erst den Schlüssel, dann die Kostenfrage: Es wäre unhöflich,
-        # jemanden eine Summe bestätigen zu lassen und ihm danach zu
-        # sagen, dass es ohnehin nicht geht.
-        if not zugang.vorhanden() and not self._schluessel_eingeben():
-            return
+        from .dienstwahl import DienstWahl
 
         offene = self.kartei.offene_bilder()
         if not offene:
@@ -797,6 +799,40 @@ class Hauptfenster(QMainWindow):
                 "Nichts zu tun",
                 "Alle erreichbaren Bilder sind bereits verschlagwortet.",
             )
+            return
+
+        # Erst die Wahl zwischen den beiden Wegen – beide mit ihren
+        # Nachteilen, die Kosten als Zahl. Danach erst der Schlüssel:
+        # Es wäre unhöflich, jemanden nach einem Schlüssel zu fragen,
+        # der sich womöglich für den kostenlosen Weg entscheidet.
+        auswahl = DienstWahl(len(offene), parent=self)
+        if not auswahl.exec():
+            return
+        self.dienstwahl = auswahl.ergebnis()
+        dienst.speichern(self.dienstwahl)
+
+        if self.dienstwahl.kostet and not self._schluessel_eingeben_wenn_noetig():
+            return
+        kann, grund = dienst.bereit(self.dienstwahl)
+        if not kann:
+            QMessageBox.warning(self, "Noch nicht bereit", grund)
+            return
+
+        if self.dienstwahl.ist_lokal:
+            # Kein Kostendialog und kein Stapel: Lokal kostet nichts,
+            # und ein Stapel wäre dort nur eine Warteschlange ohne
+            # Preisvorteil.
+            self._arbeit_anzeigen(True)
+            self.statusBar().showMessage(
+                f"{len(offene)} Bilder werden lokal beschrieben – das dauert."
+            )
+            self.beschrifter = Verschlagworten(
+                self.kartei_datei, dienst.werk(self.dienstwahl), parent=self
+            )
+            self.beschrifter.fortschritt.connect(self._beschriftfortschritt)
+            self.beschrifter.fertig.connect(self._beschriften_fertig)
+            self.beschrifter.gescheitert.connect(self._lesen_gescheitert)
+            self.beschrifter.start()
             return
 
         # Die Tokenzahl aus der Zielkante rechnen statt zu raten: Dieselbe
@@ -839,7 +875,7 @@ class Hauptfenster(QMainWindow):
 
         if gewaehlt is stapel:
             try:
-                werk = verschlagwortung.Stapelwerk(modell=verschlagwortung.MODELL)
+                werk = dienst.stapelwerk(self.dienstwahl)
             except verschlagwortung.VerschlagwortungFehlgeschlagen as fehler:
                 QMessageBox.warning(self, "Verschlagworten nicht möglich", str(fehler))
                 return
@@ -853,7 +889,7 @@ class Hauptfenster(QMainWindow):
             return
 
         try:
-            werk = verschlagwortung.Verschlagworter(modell=verschlagwortung.MODELL)
+            werk = dienst.werk(self.dienstwahl)
         except verschlagwortung.VerschlagwortungFehlgeschlagen as fehler:
             QMessageBox.warning(self, "Verschlagworten nicht möglich", str(fehler))
             return
@@ -956,9 +992,11 @@ class Hauptfenster(QMainWindow):
         from .. import verschlagwortung
         from .aufraeumen import Sucher
 
-        from .. import zugang as zugang_modul
+        from .. import dienst as dienst_modul
 
-        if not zugang_modul.vorhanden() and not self._schluessel_eingeben():
+        kann, grund = dienst_modul.bereit()
+        if not kann and not self._schluessel_eingeben_wenn_noetig():
+            QMessageBox.warning(self, "Aufräumen nicht möglich", grund)
             return
         tags = self.kartei.alle_tags()
         if len(tags) < 5:

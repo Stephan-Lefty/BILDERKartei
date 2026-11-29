@@ -73,6 +73,7 @@ def _bauplaene(kartei_datei: Path):
     """
     from bilderkartei import bildbearbeitung
     from bilderkartei.ui.aufraeumen import Aufraeumdialog
+    from bilderkartei.ui.dienstwahl import DienstWahl
     from bilderkartei.ui.grossansicht import Grossansicht
     from bilderkartei.ui.schluessel import SchluesselDialog
     from bilderkartei.verschlagwortung import Gruppe
@@ -84,6 +85,7 @@ def _bauplaene(kartei_datei: Path):
         "ProgrammWahl (leer)": lambda: ProgrammWahl(bildbearbeitung.Wahl()),
         "ProgrammWahl (gefüllt)": lambda: ProgrammWahl(bildbearbeitung.vorschlag()),
         "Grossansicht": Grossansicht,
+        "DienstWahl": lambda: DienstWahl(5405),
         "SchluesselDialog": SchluesselDialog,
         "Aufraeumdialog": lambda: Aufraeumdialog(
             [

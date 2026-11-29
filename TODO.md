@@ -44,6 +44,12 @@ Offene Punkte für BILDERKartei. Erledigtes wandert ins
 
 ## Später
 
+- Den lokalen Weg an einem echten Ollama erproben. Gebaut und gegen die
+  Schnittstelle geschrieben, **nie gelaufen** – auf diesem Rechner ist
+  kein Ollama installiert.
+- Stapel gibt es nur bei Claude. Lokal rechnet ohnehin eines nach dem
+  anderen.
+
 - Tags in die Bilddateien schreiben (XMP/IPTC), damit Digikam und
   Shotwell sie mitlesen. Bewusst nicht im ersten Wurf: Die Kartei ist
   die Wahrheit, und in RAW-Dateien wird nicht geschrieben.

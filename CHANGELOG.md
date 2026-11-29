@@ -15,6 +15,15 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
   Programm: Seine Kennung steht in der Kartei, und beim nächsten Start
   wird nachgesehen statt neu eingereicht. Eingereichte Bilder gelten
   nicht mehr als offen, damit sie nicht ein zweites Mal bezahlt werden.
+- **Zweiter Weg ohne Kosten: ein lokales Modell.** Über Ollama, mit
+  derselben Schnittstelle wie Claude – die Oberfläche merkt den
+  Unterschied nicht. Keine neue Abhängigkeit, angesprochen über
+  `urllib`.
+- **Ein Dialog, der beide Wege erklärt**, mit ihren Nachteilen und den
+  Kosten als Zahl statt als Wort. Bei Claude steht dort, was dieses
+  Archiv einmalig kostet; bei lokal, dass es gröbere Schlagwörter gibt
+  und länger dauert.
+- **Zugangsschlüssel im Programm eingeben** statt in der Shell.
 - **Schlagwörter aufräumen**: Ein Durchgang ohne Bilder sucht Begriffe,
   die dasselbe meinen (»berg«, »gebirge«, »bergkette«), und legt sie auf
   Bestätigung zusammen – Haken für Haken, nicht automatisch. Kostet
