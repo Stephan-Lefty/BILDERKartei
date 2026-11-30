@@ -1119,3 +1119,40 @@ class LeisteSortierungTest(unittest.TestCase):
             self.assertEqual(
                 [len(z) for _, z in leer.tags_fuer_leiste()], [0, 0, 0, 0, 0]
             )
+
+
+class OrdnerZahlenTest(unittest.TestCase):
+    """Die Ordnerliste zählt Dateien, nicht Bilder.
+
+    Stephans Hinweis vom 30.11.2026: »bei dem Ordner oben sollte
+    vielleicht nicht Bilder sondern Dateien stehen«. Er hat recht –
+    der Docstring der Abfrage sagte das längst, die Spalte hieß
+    trotzdem »bilder« und die Oberfläche schrieb es ab.
+    """
+
+    def setUp(self):
+        self.ordner = tempfile.TemporaryDirectory()
+        self.kartei = datenbank.Kartei.oeffnen(Path(self.ordner.name) / "k.sqlite")
+        self.kartei.ordner_merken(Path("/archiv"))
+        self.jpg, _ = self.kartei.fundort_merken(
+            Befund(Path("/archiv/B1.jpg"), 10, "hj", "JPEG", "JPG", True, False,
+                   aufnahme_zeit="2026-02-14 09:47:44")
+        )
+        self.raw, _ = self.kartei.fundort_merken(
+            Befund(Path("/archiv/B1.ARW"), 99, "hr", "ARW", "ARW", True, True,
+                   aufnahme_zeit="2026-02-14 09:47:44")
+        )
+
+    def tearDown(self):
+        self.kartei.schliessen()
+        self.ordner.cleanup()
+
+    def test_die_spalte_heisst_dateien(self):
+        zeile = self.kartei.ordner_mit_zahlen()[0]
+        self.assertIn("dateien", zeile.keys())
+
+    def test_zwei_dateien_ein_bild(self):
+        """Nach dem Zusammenführen geht beides auseinander."""
+        self.kartei.zusammenfuehren(self.jpg, self.raw)
+        self.assertEqual(self.kartei.zahlen().bilder, 1)
+        self.assertEqual(self.kartei.ordner_mit_zahlen()[0]["dateien"], 2)

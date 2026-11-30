@@ -527,10 +527,43 @@ class Kartei:
                 (behalten, aufgeben),
             )
             self.verbindung.execute(
-                "INSERT OR IGNORE INTO bild_tag (bild_id, tag_id) "
-                "SELECT ?, tag_id FROM bild_tag WHERE bild_id = ?",
+                "INSERT OR IGNORE INTO bild_tag (bild_id, tag_id, herkunft) "
+                "SELECT ?, tag_id, herkunft FROM bild_tag WHERE bild_id = ?",
                 (behalten, aufgeben),
             )
+            # Zwei Beschreibungen desselben Fotos ergänzen sich – bei
+            # »farbig« und »schwarzweiß« aber nicht: Die Rohdatei kann
+            # farbig sein und das daraus entwickelte JPEG schwarzweiß,
+            # und beides stimmt für die jeweilige Datei. Nach dem
+            # Zusammenführen ist es ein Foto und kann nicht beides
+            # sein. Es gilt, was am behaltenen Bild steht – das ist
+            # die Fassung, die der Anwender ansieht.
+            #
+            # Aufgefallen an 14 Bildern, die nach dem Zusammenführen
+            # beide Schlagwörter trugen.
+            eigene = {
+                r[0]
+                for r in self.verbindung.execute(
+                    "SELECT t.de FROM bild_tag bt JOIN tag t ON t.id = bt.tag_id "
+                    "WHERE bt.bild_id = ? AND t.de IN ('farbig', ?)",
+                    (behalten, "schwarzweiß".casefold()),
+                )
+            }
+            if len(eigene) > 1:
+                # Beide am behaltenen Bild heißt: Das zweite kam eben
+                # erst mit. Welches, verrät die Reihenfolge nicht -
+                # also das nehmen, das vorher schon dort stand.
+                vorher = self.verbindung.execute(
+                    "SELECT t.de FROM bild_tag bt JOIN tag t ON t.id = bt.tag_id "
+                    "WHERE bt.bild_id = ? AND t.de IN ('farbig', ?)",
+                    (aufgeben, "schwarzweiß".casefold()),
+                ).fetchall()
+                for (name,) in vorher:
+                    self.verbindung.execute(
+                        "DELETE FROM bild_tag WHERE bild_id = ? AND tag_id = "
+                        "(SELECT id FROM tag WHERE de = ?)",
+                        (behalten, name),
+                    )
             # Nur füllen, was noch leer ist – was am behaltenen Bild
             # steht, ist die Auskunft, die der Anwender schon gesehen
             # hat.
@@ -1347,7 +1380,7 @@ class Kartei:
         return list(self.verbindung.execute("SELECT * FROM ordner ORDER BY pfad"))
 
     def ordner_mit_zahlen(self) -> list[sqlite3.Row]:
-        """Jeder aufgenommene Ordner samt seiner Bildzahl.
+        """Jeder aufgenommene Ordner samt seiner Dateizahl.
 
         Gezählt werden **Fundorte unterhalb des Ordners**, nicht Bilder:
         Liegt dieselbe Aufnahme zweimal in einem Ordner, sind das zwei
@@ -1357,12 +1390,19 @@ class Kartei:
 
         Daneben steht, wie viele davon schon beschrieben sind - sonst
         lässt sich nicht erkennen, wofür noch zu zahlen wäre.
+
+        Die Spalte hieß »bilder« und zählte Dateien. Solange jede
+        Aufnahme genau eine Datei hatte, fiel das nicht auf; seit
+        Rohdatei und JPEG zusammengeführt werden, stehen 3778 Bildern
+        5405 Dateien gegenüber, und die Oberfläche schrieb »5405
+        Bilder«. Ein Spaltenname, der etwas anderes sagt als sein
+        Inhalt, wird früher oder später geglaubt.
         """
         return list(
             self.verbindung.execute(
                 "SELECT o.pfad, o.mit_unterordnern, o.zuletzt_gelesen, "
                 "  (SELECT COUNT(*) FROM fundort f "
-                "    WHERE f.pfad LIKE o.pfad || '/%') AS bilder, "
+                "    WHERE f.pfad LIKE o.pfad || '/%') AS dateien, "
                 "  (SELECT COUNT(*) FROM fundort f JOIN bild b ON b.id = f.bild_id "
                 "    WHERE f.pfad LIKE o.pfad || '/%' "
                 "      AND b.verschlagwortet IS NOT NULL) AS beschrieben, "

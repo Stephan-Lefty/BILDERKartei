@@ -464,15 +464,19 @@ class Hauptfenster(QMainWindow):
         gesamt = 0
         for zeile in ordner:
             pfad = Path(zeile["pfad"])
-            gesamt += zeile["bilder"]
-            offen = zeile["bilder"] - zeile["beschrieben"]
+            gesamt += zeile["dateien"]
+            offen = zeile["dateien"] - zeile["beschrieben"]
             # Der Ordnername allein, nicht der ganze Pfad: Der steht im
             # Statustipp. Ein Pfad in einer schmalen Spalte wird
             # abgeschnitten und sagt dann weniger als der Name.
-            text = f"{pfad.name}  ({zeile['bilder']} Bilder)"
+            # »Dateien« und nicht »Bilder«: Gezählt wird, was im
+            # Ordner liegt. Rohdatei und JPEG desselben Fotos sind
+            # zwei Dateien und ein Bild – die Zahl soll mit dem
+            # übereinstimmen, was der Dateimanager zeigt.
+            text = f"{pfad.name}  ({zeile['dateien']} Dateien)"
             eintrag = QListWidgetItem(text)
             eintrag.setData(Qt.UserRole, zeile["pfad"])
-            tipp = [str(pfad), f"{zeile['bilder']} Bilder"]
+            tipp = [str(pfad), f"{zeile['dateien']} Dateien"]
             if zeile["beschrieben"]:
                 tipp.append(f"{zeile['beschrieben']} verschlagwortet")
             if offen:
@@ -485,7 +489,7 @@ class Hauptfenster(QMainWindow):
         if len(ordner) > 1:
             # Eine Zeile für alles zusammen – sonst muss jemand im Kopf
             # addieren, um die Gesamtzahl zu kennen.
-            alle = QListWidgetItem(f"Alle Ordner  ({gesamt} Bilder)")
+            alle = QListWidgetItem(f"Alle Ordner  ({gesamt} Dateien)")
             alle.setData(Qt.UserRole, "")
             self.ordnerliste.insertItem(0, alle)
         elif not ordner:
