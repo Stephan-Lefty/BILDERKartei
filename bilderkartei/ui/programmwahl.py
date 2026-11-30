@@ -113,8 +113,8 @@ class ProgrammWahl(QDialog):
 
         self.haken = QCheckBox(_("Für Rohdateien ein anderes Programm benutzen"))
         self.haken.setToolTip(
-            "Rohdateien sind die unbearbeiteten Aufnahmen der Kamera "
-            "(CR3, NEF, ARW, RAF und ähnliche)."
+            _("Rohdateien sind die unbearbeiteten Aufnahmen der Kamera "
+              "(CR3, NEF, ARW, RAF und ähnliche).")
         )
         self.haken.toggled.connect(self._haken_umgelegt)
         lage.addWidget(self.haken)
@@ -159,10 +159,11 @@ class ProgrammWahl(QDialog):
         riskant = [p.name for p in gewaehlt if p is not None and not p.schont_original]
         if riskant:
             self.warnung.setText(
-                f"Hinweis: {', '.join(riskant)} bearbeitet die Originaldatei. "
-                "Wenn Sie dort speichern, wird Ihr Bild überschrieben. "
-                "RAW-Entwickler wie darktable legen ihre Änderungen dagegen "
-                "in einer Begleitdatei ab und lassen das Original unberührt."
+                _("Hinweis: {namen} bearbeitet die Originaldatei. Wenn Sie "
+                  "dort speichern, wird Ihr Bild überschrieben. "
+                  "RAW-Entwickler wie darktable legen ihre Änderungen "
+                  "dagegen in einer Begleitdatei ab und lassen das Original "
+                  "unberührt.").format(namen=", ".join(riskant))
             )
         else:
             self.warnung.setText(

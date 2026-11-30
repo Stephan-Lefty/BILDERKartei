@@ -449,6 +449,106 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
             '{gruppen} merges, {zuordnungen} assignments moved. The old terms remain findable.',
         'Beim Durchsehen des Ordners ist etwas schiefgegangen:':
             'Something went wrong while scanning the folder:',
+        'Die Antwort war kein gültiges JSON: {grund}':
+            'The answer was not valid JSON: {grund}',
+        'Die Antwort war kein Objekt.':
+            'The answer was not an object.',
+        'In der Antwort fehlt die Kategorie.':
+            'The answer has no category.',
+        'In der Antwort fehlen die Schlagwörter.':
+            'The answer has no keywords.',
+        'Die Antwort enthielt keinen Text. Grund laut Schnittstelle: {grund}':
+            'The answer contained no text. Reason given by the interface: {grund}',
+        'Die Bilderkennung antwortete nicht: {grund}':
+            'The image recognition did not answer: {grund}',
+        'Die Bilderkennung hat dieses Bild abgelehnt.':
+            'The image recognition refused this picture.',
+        'Für das Verschlagworten wird das Paket anthropic gebraucht.':
+            'Adding keywords needs the anthropic package.',
+        'So rüsten Sie es nach:':
+            'Here is how to install it:',
+        'Es ist kein Zugangsschlüssel hinterlegt. BILDERKartei braucht einen eigenen Schlüssel für die Bilderkennung.':
+            'No access key is stored. BILDERKartei needs its own key for the image recognition.',
+        'Das Aufräumen ist gescheitert: {grund}':
+            'Tidying up failed: {grund}',
+        'Ein leerer Stapel geht nicht.':
+            'An empty batch is not possible.',
+        'Ein Stapel fasst höchstens {grenze} Bilder, hier sind es {zahl}.':
+            'A batch holds at most {grenze} pictures, this one has {zahl}.',
+        'Der Stapel ließ sich nicht aufgeben: {grund}':
+            'The batch could not be sent: {grund}',
+        'Der Stand des Stapels ist nicht zu erfahren: {grund}':
+            'The state of the batch cannot be determined: {grund}',
+        'Die Ergebnisse des Stapels sind nicht abzuholen: {grund}':
+            'The results of the batch cannot be collected: {grund}',
+        'Das lokale Modell ist nicht erreichbar ({adresse}).':
+            'The local model cannot be reached ({adresse}).',
+        'Läuft Ollama? Starten mit:':
+            'Is Ollama running? Start it with:',
+        'Grund: {grund}':
+            'Reason: {grund}',
+        'Das lokale Modell hat nicht geantwortet: {grund}':
+            'The local model did not answer: {grund}',
+        'Die Antwort des lokalen Modells war unlesbar: {grund}':
+            "The local model's answer was unreadable: {grund}",
+        'Das Modell {modell} hat nichts geantwortet. Ist es ein Bildmodell?':
+            'The model {modell} gave no answer. Is it an image model?',
+        'Die Bilddatei liegt nicht mehr an ihrem Platz:':
+            'The picture file is no longer in its place:',
+        '{name} ist an seinem gemerkten Ort nicht mehr zu finden.':
+            '{name} can no longer be found where it was remembered.',
+        'Bitte unter »Einstellungen« erneut auswählen.':
+            'Please choose it again under “Settings”.',
+        '{name} ließ sich nicht starten: {grund}':
+            '{name} could not be started: {grund}',
+        'Die Datei liegt nicht mehr an ihrem Platz: {pfad}':
+            'The file is no longer in its place: {pfad}',
+        'Die Sicherung fehlt: {datei}':
+            'The backup is missing: {datei}',
+        'Die Sicherung ist leer: {datei}':
+            'The backup is empty: {datei}',
+        'SQLite beanstandet die Sicherung {name}: {befund}':
+            'SQLite objects to the backup {name}: {befund}',
+        'Die Sicherung {name} stammt aus einer neueren Fassung (Schema {hat}, dieses Programm kann {kann}).':
+            'The backup {name} comes from a newer version (schema {hat}, this program can do {kann}).',
+        'In der Sicherung {name} fehlen Tabellen: {liste}':
+            'Tables are missing from the backup {name}: {liste}',
+        'Die Sicherung {name} lässt sich nicht lesen: {grund}':
+            'The backup {name} cannot be read: {grund}',
+        'Es gibt noch keine Kartei zum Sichern: {datei}':
+            'There is no index to back up yet: {datei}',
+        'Das Sichern schlug fehl: {grund}':
+            'The backup failed: {grund}',
+        'Nach dem Zurücksichern stehen {jetzt} Bilder in der Kartei, in der Sicherung waren es {vorher}.':
+            'After restoring there are {jetzt} pictures in the index, the backup had {vorher}.',
+        'BILDERKartei kann nicht starten':
+            'BILDERKartei cannot start',
+        'Das Paket PySide6 fehlt. Es wird für die Oberfläche gebraucht.':
+            'The PySide6 package is missing. It is needed for the interface.',
+        'Unter Arch und Manjaro:':
+            'On Arch and Manjaro:',
+        'Unter Debian und Ubuntu:':
+            'On Debian and Ubuntu:',
+        'Für Rohdateien Ihrer Kamera (CR3, NEF, ARW, RAF und ähnliche) wird das Programm exiftool gebraucht. Ohne es verarbeitet {programm} nur JPEG, PNG und vergleichbare Formate.':
+            'Raw files from your camera (CR3, NEF, ARW, RAF and similar) need the exiftool program. Without it, {programm} handles only JPEG, PNG and comparable formats.',
+        '(Dieser Befehl wurde auf diesem System nicht erprobt.)':
+            '(This command has not been tried on this system.)',
+        'Rohdateien sind die unbearbeiteten Aufnahmen der Kamera (CR3, NEF, ARW, RAF und ähnliche).':
+            'Raw files are the unprocessed shots from the camera (CR3, NEF, ARW, RAF and similar).',
+        'Hinweis: {namen} bearbeitet die Originaldatei. Wenn Sie dort speichern, wird Ihr Bild überschrieben. RAW-Entwickler wie darktable legen ihre Änderungen dagegen in einer Begleitdatei ab und lassen das Original unberührt.':
+            'Note: {namen} edits the original file. If you save there, your picture is overwritten. Raw developers such as darktable instead put their changes in a sidecar file and leave the original untouched.',
+        'Auf diesem Rechner gefunden: {namen}.':
+            'Found on this computer: {namen}.',
+        'Es wurde kein bekanntes Bildbearbeitungsprogramm gefunden. Über »Anderes Programm …« können Sie eines auswählen.':
+            'No known image editor was found. You can choose one via “Other program …”.',
+        'Zum Verschlagworten schickt BILDERKartei Ihre Bilder verkleinert an die Bilderkennung von Anthropic. Dafür brauchen Sie einen eigenen Zugangsschlüssel.':
+            "To add keywords, BILDERKartei sends your pictures, scaled down, to Anthropic's image recognition. For that you need your own access key.",
+        'Den bekommen Sie hier – anmelden und Guthaben aufladen:':
+            'You get one here – sign up and add credit:',
+        'Den Schlüssel selbst erstellen Sie auf dieser Seite:':
+            'You create the key itself on this page:',
+        'Abgerechnet wird nach Verbrauch von Ihrem Guthaben – BILDERKartei zeigt vor jedem Lauf an, womit zu rechnen ist.':
+            'You are billed by usage from your credit – BILDERKartei shows what to expect before every run.',
         # -- Knöpfe, die überall vorkommen -----------------------------
         "Abbrechen": "Cancel",
         "Weiter": "Continue",

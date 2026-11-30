@@ -31,6 +31,7 @@ from pathlib import Path
 
 from . import pfade
 from .datenbank import SCHEMA_FASSUNG
+from .sprache import _
 
 #: Muster der Dateinamen. Der Zeitstempel steht vorn, damit eine
 #: alphabetische Sortierung zugleich eine zeitliche ist.
@@ -94,9 +95,13 @@ def pruefen(datei: Path) -> int:
     noch keine Sicherung.
     """
     if not datei.is_file():
-        raise SicherungFehlgeschlagen(f"Die Sicherung fehlt: {datei}")
+        raise SicherungFehlgeschlagen(
+            _("Die Sicherung fehlt: {datei}").format(datei=datei)
+        )
     if datei.stat().st_size == 0:
-        raise SicherungFehlgeschlagen(f"Die Sicherung ist leer: {datei}")
+        raise SicherungFehlgeschlagen(
+            _("Die Sicherung ist leer: {datei}").format(datei=datei)
+        )
 
     verbindung = sqlite3.connect(f"file:{datei}?mode=ro", uri=True)
     try:
@@ -104,13 +109,17 @@ def pruefen(datei: Path) -> int:
         befund = verbindung.execute("PRAGMA integrity_check").fetchone()[0]
         if befund != "ok":
             raise SicherungFehlgeschlagen(
-                f"SQLite beanstandet die Sicherung {datei.name}: {befund}"
+                _("SQLite beanstandet die Sicherung {name}: {befund}").format(
+                    name=datei.name, befund=befund
+                )
             )
         fassung = verbindung.execute("PRAGMA user_version").fetchone()[0]
         if fassung > SCHEMA_FASSUNG:
             raise SicherungFehlgeschlagen(
-                f"Die Sicherung {datei.name} stammt aus einer neueren Fassung "
-                f"(Schema {fassung}, dieses Programm kann {SCHEMA_FASSUNG})."
+                _("Die Sicherung {name} stammt aus einer neueren Fassung "
+                  "(Schema {hat}, dieses Programm kann {kann}).").format(
+                    name=datei.name, hat=fassung, kann=SCHEMA_FASSUNG
+                )
             )
         tabellen = {
             z["name"]
@@ -119,13 +128,16 @@ def pruefen(datei: Path) -> int:
         fehlend = {"bild", "fundort", "tag", "bild_tag", "kategorie"} - tabellen
         if fehlend:
             raise SicherungFehlgeschlagen(
-                f"In der Sicherung {datei.name} fehlen Tabellen: "
-                + ", ".join(sorted(fehlend))
+                _("In der Sicherung {name} fehlen Tabellen: {liste}").format(
+                    name=datei.name, liste=", ".join(sorted(fehlend))
+                )
             )
         return int(verbindung.execute("SELECT COUNT(*) FROM bild").fetchone()[0])
     except sqlite3.DatabaseError as fehler:
         raise SicherungFehlgeschlagen(
-            f"Die Sicherung {datei.name} lässt sich nicht lesen: {fehler}"
+            _("Die Sicherung {name} lässt sich nicht lesen: {grund}").format(
+                name=datei.name, grund=fehler
+            )
         ) from fehler
     finally:
         # Ausdrücklich, nicht dem Aufräumer überlassen: Unter Windows
@@ -149,7 +161,9 @@ def anlegen(
     karteidatei = quelle or pfade.kartei_datei()
     if not karteidatei.is_file():
         raise SicherungFehlgeschlagen(
-            f"Es gibt noch keine Kartei zum Sichern: {karteidatei}"
+            _("Es gibt noch keine Kartei zum Sichern: {datei}").format(
+                datei=karteidatei
+            )
         )
 
     zielordner = pfade.anlegen(ordner or pfade.sicherungen_dir())
@@ -167,7 +181,9 @@ def anlegen(
     try:
         von.backup(nach)
     except sqlite3.Error as fehler:
-        raise SicherungFehlgeschlagen(f"Das Sichern schlug fehl: {fehler}") from fehler
+        raise SicherungFehlgeschlagen(
+            _("Das Sichern schlug fehl: {grund}").format(grund=fehler)
+        ) from fehler
     finally:
         nach.close()
         von.close()
@@ -286,7 +302,9 @@ def zuruecksichern(sicherung: Path, ziel: Path | None = None) -> Path:
     nachgelesen = pruefen(karteidatei)
     if nachgelesen != bilder:
         raise SicherungFehlgeschlagen(
-            f"Nach dem Zurücksichern stehen {nachgelesen} Bilder in der Kartei, "
-            f"in der Sicherung waren es {bilder}."
+            _("Nach dem Zurücksichern stehen {jetzt} Bilder in der Kartei, "
+              "in der Sicherung waren es {vorher}.").format(
+                jetzt=nachgelesen, vorher=bilder
+            )
         )
     return karteidatei

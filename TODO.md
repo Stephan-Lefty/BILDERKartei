@@ -14,22 +14,14 @@ Offene Punkte für BILDERKartei. Erledigtes wandert ins
    seit dem 29.11.
 3. **Das Vokabular exportieren** – siehe unten.
 
-## Noch nicht übersetzt
+## Entschieden: die Schlagwörter bleiben deutschstämmig
 
-Die Oberfläche ist seit dem 30.11.2026 durch – 168 Texte, und
-`tests/test_sprache.py` belegt die Vollständigkeit. Außerhalb der
-Oberfläche stehen weiterhin deutsche Texte:
-
-- die Meldungen in `verschlagwortung.py`, `lokal.py`, `zugang.py`
-  und `sicherung.py` (Ausnahmen, die als Text im Fenster landen)
-- `app.py`: die Meldung, wenn PySide6 fehlt – sie erscheint, bevor
-  die Sprache geladen ist, und müsste die Systemsprache fragen
-- die langen Hinweistexte in `programmwahl.py` und `schluessel.py`
-- der Auftrag an das Bildmodell. Er ist deutsch, und die
-  Schlagwörter entstehen dadurch zuerst auf Deutsch. Ob ein
-  englischsprachiger Anwender einen englischen Auftrag bekommen
-  soll, ist zu entscheiden – dann stünde in seiner Kartei die
-  englische Spalte voran und die deutsche wäre die Übersetzung.
+Der Auftrag an das Bildmodell ist deutsch, die Schlagwörter entstehen
+dadurch zuerst auf Deutsch, und die englische Spalte ist ihre
+Übersetzung. Stephan am 30.11.2026: *»Das mit den Schlagwörtern in
+der Grafik würde ich so lassen!«* Damit ist auch die Frage vom
+Zettel, ob ein englischsprachiger Anwender einen englischen Auftrag
+bekommen soll – nein.
 
 ## Vorhaben: Das Vokabular teilen
 

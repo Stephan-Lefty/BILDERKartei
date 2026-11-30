@@ -39,6 +39,7 @@ from .verschlagwortung import (
     antwort_auspacken,
 )
 from .vorschau import Vorschau
+from .sprache import _
 
 #: Wo Ollama üblicherweise lauscht.
 ADRESSE = "http://localhost:11434"
@@ -84,18 +85,26 @@ class LokalerVerschlagworter:
             # soll dastehen, statt als »Verbindung abgelehnt« zu
             # erscheinen - damit kann ein Hobbyfotograf nichts anfangen.
             raise VerschlagwortungFehlgeschlagen(
-                f"Das lokale Modell ist nicht erreichbar ({self.adresse}).\n\n"
-                "Läuft Ollama? Starten mit:\n\n"
-                "ollama serve\n\n"
-                f"Grund: {fehler.reason if hasattr(fehler, 'reason') else fehler}"
+                _("Das lokale Modell ist nicht erreichbar ({adresse}).").format(
+                    adresse=self.adresse
+                )
+                + "\n\n"
+                + _("Läuft Ollama? Starten mit:")
+                + "\n\nollama serve\n\n"
+                + _("Grund: {grund}").format(
+                    grund=getattr(fehler, "reason", fehler)
+                )
             ) from fehler
         except (TimeoutError, OSError) as fehler:
             raise VerschlagwortungFehlgeschlagen(
-                f"Das lokale Modell hat nicht geantwortet: {fehler}"
+                _("Das lokale Modell hat nicht geantwortet: {grund}").format(
+                    grund=fehler
+                )
             ) from fehler
         except json.JSONDecodeError as fehler:
             raise VerschlagwortungFehlgeschlagen(
-                f"Die Antwort des lokalen Modells war unlesbar: {fehler}"
+                _("Die Antwort des lokalen Modells war unlesbar: "
+                  "{grund}").format(grund=fehler)
             ) from fehler
 
     def einzeln(self, vorschau: Vorschau) -> Ergebnis:
@@ -133,8 +142,8 @@ class LokalerVerschlagworter:
         text = (antwort.get("message") or {}).get("content", "")
         if not text:
             raise VerschlagwortungFehlgeschlagen(
-                f"Das Modell {self.modell} hat nichts geantwortet. "
-                "Ist es ein Bildmodell?"
+                _("Das Modell {modell} hat nichts geantwortet. Ist es ein "
+                  "Bildmodell?").format(modell=self.modell)
             )
         return antwort_auspacken(text, f"ollama/{self.modell}")
 

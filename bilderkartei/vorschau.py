@@ -42,6 +42,7 @@ warnings.filterwarnings(
 )
 
 from . import farbpruefung, werkzeuge
+from .sprache import _
 
 #: Lange Kante der erzeugten Vorschau. Siehe Modulkopf - das ist der
 #: wirksamste Hebel auf die Kosten eines Durchlaufs.
@@ -230,7 +231,11 @@ def erzeugen(
     Bild.
     """
     if not pfad.is_file():
-        raise KeineVorschau(f"Die Datei liegt nicht mehr an ihrem Platz: {pfad}")
+        raise KeineVorschau(
+            _("Die Datei liegt nicht mehr an ihrem Platz: {pfad}").format(
+                pfad=pfad
+            )
+        )
 
     if not ist_roh:
         try:

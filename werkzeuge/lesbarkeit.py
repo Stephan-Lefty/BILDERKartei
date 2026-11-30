@@ -231,10 +231,32 @@ def fensternamen() -> set[str]:
 
 
 def main() -> int:
-    befunde, ausgelassen = lauf()
+    """Jedes Fenster in jeder Sprache und jeder Schriftgröße.
+
+    **Beide Sprachen, und das ist kein Luxus.** Englische Beschriftungen
+    sind oft länger als deutsche – »Choose image editor« gegen
+    »Bildbearbeitung wählen« geht knapp aus, aber »Remove selected«
+    gegen »Ausgewählte entfernen« nicht. Eine Prüfung, die nur die
+    Ausgangssprache ansieht, erklärt die Hälfte der Oberfläche für
+    heil, ohne sie angesehen zu haben.
+    """
+    from bilderkartei import sprache
+
+    vorher = sprache.aktuelle()
+    befunde, ausgelassen = [], 0
+    try:
+        for kuerzel in sprache.SPRACHEN:
+            sprache.setzen(kuerzel)
+            teil, uebergangen = lauf()
+            befunde += [f"[{kuerzel}] {b}" for b in teil]
+            ausgelassen += uebergangen
+    finally:
+        sprache.setzen(vorher)
+
     anzahl_fenster = len(_bauplaene(Path("/nonexistent/k.sqlite")))
     print(
-        f"{anzahl_fenster} Fenster bei {len(GROESSEN)} Schriftgrößen "
+        f"{anzahl_fenster} Fenster in {len(sprache.SPRACHEN)} Sprachen "
+        f"bei {len(GROESSEN)} Schriftgrößen "
         f"({', '.join(f'{g}pt' for g in GROESSEN)}) geprüft.\n"
     )
     if befunde:

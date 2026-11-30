@@ -33,6 +33,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+from .sprache import _
 from .vorschau import Vorschau
 
 #: Das Modell. **Haiku 4.5 auf Stephans Entscheidung vom 29.11.2026** –
@@ -405,10 +406,10 @@ def antwort_auspacken(text: str, modell: str = MODELL) -> Ergebnis:
         inhalt = json.loads(text)
     except json.JSONDecodeError as fehler:
         raise VerschlagwortungFehlgeschlagen(
-            f"Die Antwort war kein gültiges JSON: {fehler}"
+            _("Die Antwort war kein gültiges JSON: {grund}").format(grund=fehler)
         ) from fehler
     if not isinstance(inhalt, dict):
-        raise VerschlagwortungFehlgeschlagen("Die Antwort war kein Objekt.")
+        raise VerschlagwortungFehlgeschlagen(_("Die Antwort war kein Objekt."))
 
     # Die Kategorie kommt als bloßer Name und wird hier übersetzt –
     # wie bei den Gattungen die englische Form aus der Tabelle, nicht
@@ -426,11 +427,15 @@ def antwort_auspacken(text: str, modell: str = MODELL) -> Ergebnis:
     elif name:
         kategorie = (name, name)
     else:
-        raise VerschlagwortungFehlgeschlagen("In der Antwort fehlt die Kategorie.")
+        raise VerschlagwortungFehlgeschlagen(
+            _("In der Antwort fehlt die Kategorie.")
+        )
 
     tags = _paare(inhalt.get("tags"))
     if not tags:
-        raise VerschlagwortungFehlgeschlagen("In der Antwort fehlen die Schlagwörter.")
+        raise VerschlagwortungFehlgeschlagen(
+            _("In der Antwort fehlen die Schlagwörter.")
+        )
 
     # Die Gattungen kommen als bloße Namen zurück und werden hier zu
     # Schlagwörtern - mit der englischen Form aus GATTUNGEN, nicht mit
@@ -471,8 +476,10 @@ def _text_aus_antwort(antwort: Any) -> str:
         if getattr(block, "type", None) == "text":
             return block.text
     raise VerschlagwortungFehlgeschlagen(
-        "Die Antwort enthielt keinen Text. "
-        f"Grund laut Schnittstelle: {getattr(antwort, 'stop_reason', 'unbekannt')}"
+        _("Die Antwort enthielt keinen Text. Grund laut Schnittstelle: "
+          "{grund}").format(
+            grund=getattr(antwort, "stop_reason", "unbekannt")
+        )
     )
 
 
@@ -505,12 +512,14 @@ class Verschlagworter:
             antwort = self.client.messages.create(**anfrage)
         except Exception as fehler:  # noqa: BLE001 – die Bibliothek wirft Eigenes
             raise VerschlagwortungFehlgeschlagen(
-                f"Die Bilderkennung antwortete nicht: {fehler}"
+                _("Die Bilderkennung antwortete nicht: {grund}").format(
+                    grund=fehler
+                )
             ) from fehler
 
         if getattr(antwort, "stop_reason", None) == "refusal":
             raise VerschlagwortungFehlgeschlagen(
-                "Die Bilderkennung hat dieses Bild abgelehnt."
+                _("Die Bilderkennung hat dieses Bild abgelehnt.")
             )
 
         verbrauch = getattr(antwort, "usage", None)
@@ -615,17 +624,21 @@ class Stapelwerk:
     def einreichen(self, anfragen: list[dict]) -> str:
         """Einen Stapel aufgeben und seine Kennung zurückgeben."""
         if not anfragen:
-            raise VerschlagwortungFehlgeschlagen("Ein leerer Stapel geht nicht.")
+            raise VerschlagwortungFehlgeschlagen(_("Ein leerer Stapel geht nicht."))
         if len(anfragen) > STAPEL_GROESSE:
             raise VerschlagwortungFehlgeschlagen(
-                f"Ein Stapel fasst höchstens {STAPEL_GROESSE} Bilder, "
-                f"hier sind es {len(anfragen)}."
+                _("Ein Stapel fasst höchstens {grenze} Bilder, hier sind "
+                  "es {zahl}.").format(
+                    grenze=STAPEL_GROESSE, zahl=len(anfragen)
+                )
             )
         try:
             stapel = self.client.messages.batches.create(requests=anfragen)
         except Exception as fehler:  # noqa: BLE001
             raise VerschlagwortungFehlgeschlagen(
-                f"Der Stapel ließ sich nicht aufgeben: {fehler}"
+                _("Der Stapel ließ sich nicht aufgeben: {grund}").format(
+                    grund=fehler
+                )
             ) from fehler
         return str(stapel.id)
 
@@ -635,7 +648,8 @@ class Stapelwerk:
             stapel = self.client.messages.batches.retrieve(kennung)
         except Exception as fehler:  # noqa: BLE001
             raise VerschlagwortungFehlgeschlagen(
-                f"Der Stand des Stapels ist nicht zu erfahren: {fehler}"
+                _("Der Stand des Stapels ist nicht zu erfahren: "
+                  "{grund}").format(grund=fehler)
             ) from fehler
         zahlen = getattr(stapel, "request_counts", None)
         fertig = getattr(zahlen, "succeeded", 0) or 0
@@ -664,7 +678,8 @@ class Stapelwerk:
             posten = self.client.messages.batches.results(kennung)
         except Exception as fehler:  # noqa: BLE001
             raise VerschlagwortungFehlgeschlagen(
-                f"Die Ergebnisse des Stapels sind nicht abzuholen: {fehler}"
+                _("Die Ergebnisse des Stapels sind nicht abzuholen: "
+                  "{grund}").format(grund=fehler)
             ) from fehler
 
         for eintrag in posten:
@@ -711,17 +726,19 @@ def _client_bauen() -> Any:
         import anthropic
     except ImportError as fehler:
         raise VerschlagwortungFehlgeschlagen(
-            "Für das Verschlagworten wird das Paket anthropic gebraucht.\n\n"
-            "So rüsten Sie es nach:\n\n"
-            "pip install anthropic"
+            _("Für das Verschlagworten wird das Paket anthropic "
+              "gebraucht.")
+            + "\n\n"
+            + _("So rüsten Sie es nach:")
+            + "\n\npip install anthropic"
         ) from fehler
     try:
         return anthropic.Anthropic()
     except Exception as fehler:  # noqa: BLE001
         raise VerschlagwortungFehlgeschlagen(
-            "Es ist kein Zugangsschlüssel hinterlegt. BILDERKartei braucht "
-            "einen eigenen Schlüssel für die Bilderkennung.\n\n"
-            f"Grund: {fehler}"
+            _("Es ist kein Zugangsschlüssel hinterlegt. BILDERKartei "
+              "braucht einen eigenen Schlüssel für die Bilderkennung.")
+            + f"\n\n{fehler}"
         ) from fehler
 
 
@@ -831,7 +848,7 @@ def gruppen_auspacken(text: str, bekannt: set[str]) -> list[Gruppe]:
         inhalt = json.loads(text)
     except json.JSONDecodeError as fehler:
         raise VerschlagwortungFehlgeschlagen(
-            f"Die Antwort war kein gültiges JSON: {fehler}"
+            _("Die Antwort war kein gültiges JSON: {grund}").format(grund=fehler)
         ) from fehler
 
     gruppen: list[Gruppe] = []
@@ -884,7 +901,9 @@ class Aufraeumer:
                 )
             except Exception as fehler:  # noqa: BLE001
                 raise VerschlagwortungFehlgeschlagen(
-                    f"Das Aufräumen ist gescheitert: {fehler}"
+                    _("Das Aufräumen ist gescheitert: {grund}").format(
+                        grund=fehler
+                    )
                 ) from fehler
             verbrauch = getattr(antwort, "usage", None)
             self.eingabe_token += getattr(verbrauch, "input_tokens", 0) or 0

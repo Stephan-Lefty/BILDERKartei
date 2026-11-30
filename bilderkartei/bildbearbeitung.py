@@ -36,6 +36,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import pfade, werkzeuge
+from .sprache import _
 
 #: Wo die Wahl des Anwenders liegt.
 EINSTELLUNGSDATEI = "bildbearbeitung.json"
@@ -352,11 +353,16 @@ def oeffnen(programm: Programm, bild: Path) -> None:
     Dateien, wie sie wollen.
     """
     if not bild.exists():
-        raise NichtGestartet(f"Die Bilddatei liegt nicht mehr an ihrem Platz:\n{bild}")
+        raise NichtGestartet(
+            _("Die Bilddatei liegt nicht mehr an ihrem Platz:") + f"\n{bild}"
+        )
     if not programm.startbar():
         raise NichtGestartet(
-            f"{programm.name} ist an seinem gemerkten Ort nicht mehr zu finden.\n"
-            "Bitte unter »Einstellungen« erneut auswählen."
+            _("{name} ist an seinem gemerkten Ort nicht mehr zu finden.").format(
+                name=programm.name
+            )
+            + "\n"
+            + _("Bitte unter »Einstellungen« erneut auswählen.")
         )
     try:
         subprocess.Popen(  # noqa: S603 – Liste, keine Shell
@@ -367,4 +373,8 @@ def oeffnen(programm: Programm, bild: Path) -> None:
             startupinfo=werkzeuge._startinfo(),
         )
     except OSError as fehler:
-        raise NichtGestartet(f"{programm.name} ließ sich nicht starten: {fehler}") from fehler
+        raise NichtGestartet(
+            _("{name} ließ sich nicht starten: {grund}").format(
+                name=programm.name, grund=fehler
+            )
+        ) from fehler

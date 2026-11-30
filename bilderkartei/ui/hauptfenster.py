@@ -474,17 +474,21 @@ class Hauptfenster(QMainWindow):
         """Sagen, was fehlt und wie es nachzurüsten ist – ohne es zu tun."""
         weg = werkzeuge.EXIFTOOL.weg_fuer_dieses_system()
         text = (
-            "Für Rohdateien Ihrer Kamera (CR3, NEF, ARW, RAF und ähnliche) "
-            "wird das Programm exiftool gebraucht. Ohne es verarbeitet "
-            f"{PROGRAMM} nur JPEG, PNG und vergleichbare Formate.\n\n"
+            _("Für Rohdateien Ihrer Kamera (CR3, NEF, ARW, RAF und "
+              "ähnliche) wird das Programm exiftool gebraucht. Ohne es "
+              "verarbeitet {programm} nur JPEG, PNG und vergleichbare "
+              "Formate.").format(programm=PROGRAMM)
+            + "\n\n"
         )
         if weg is not None:
             # Der Befehl steht auf einer eigenen Zeile ohne Satzzeichen
             # dahinter. Ein mitkopiertes Komma hat anderswo schon eine
             # Installation scheitern lassen.
-            text += "So rüsten Sie es nach:\n\n" + weg.befehl
+            text += _("So rüsten Sie es nach:") + "\n\n" + weg.befehl
             if not weg.geprueft:
-                text += "\n\n(Dieser Befehl wurde auf diesem System nicht erprobt.)"
+                text += "\n\n" + _(
+                    "(Dieser Befehl wurde auf diesem System nicht erprobt.)"
+                )
         else:
             text += _("Bitte installieren Sie exiftool über Ihre Paketverwaltung.")
         QMessageBox.information(self, _("Ein Zusatzprogramm fehlt"), text)

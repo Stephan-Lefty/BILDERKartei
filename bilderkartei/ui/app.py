@@ -39,21 +39,32 @@ def _sichtbar_melden(titel: str, text: str) -> None:
 
 def main(argumente: list[str] | None = None) -> int:
     """BILDERKartei starten."""
+    # Die Sprache vor dem Qt-Import: Fehlt PySide6, muss auch **diese**
+    # Meldung in der richtigen Sprache erscheinen – sie ist die einzige,
+    # die der Anwender dann zu sehen bekommt. `sprache` hängt nicht von
+    # Qt ab, deshalb geht das.
+    from .. import sprache
+
+    sprache.setzen(sprache.laden())
+    from ..sprache import _
+
     try:
         from PySide6.QtGui import QIcon
         from PySide6.QtWidgets import QApplication
     except ImportError:
         _sichtbar_melden(
-            "BILDERKartei kann nicht starten",
-            "Das Paket PySide6 fehlt. Es wird für die Oberfläche gebraucht.\n\n"
-            "Unter Arch und Manjaro:\n"
-            "sudo pacman -S pyside6\n\n"
-            "Unter Debian und Ubuntu:\n"
-            "sudo apt install python3-pyside6.qtwidgets",
+            _("BILDERKartei kann nicht starten"),
+            _("Das Paket PySide6 fehlt. Es wird für die Oberfläche "
+              "gebraucht.")
+            + "\n\n"
+            + _("Unter Arch und Manjaro:")
+            + "\nsudo pacman -S pyside6\n\n"
+            + _("Unter Debian und Ubuntu:")
+            + "\nsudo apt install python3-pyside6.qtwidgets",
         )
         return 1
 
-    from .. import PROGRAMM, __version__, sprache, zugang
+    from .. import PROGRAMM, __version__, zugang
     from .hauptfenster import Hauptfenster
 
     # Den hinterlegten Schlüssel in die eigene Umgebung legen, bevor
@@ -61,11 +72,6 @@ def main(argumente: list[str] | None = None) -> int:
     # Shell-Konfiguration – ohne das funktionierte das Programm aus dem
     # Terminal und aus dem Menü nicht.
     zugang.in_umgebung_legen()
-
-    # Die Sprache vor dem ersten Fenster: Danach ist jede Beschriftung
-    # schon gesetzt, und sie nachträglich zu tauschen hieße, sie ein
-    # zweites Mal zu pflegen.
-    sprache.setzen(sprache.laden())
 
     anwendung = QApplication(argumente if argumente is not None else sys.argv)
     anwendung.setApplicationName(PROGRAMM)
