@@ -42,7 +42,27 @@ def _werk() -> vw.Stapelwerk:
 def einreichen(werte) -> int:
     werk = _werk()
     with datenbank.Kartei.oeffnen() as kartei:
-        offen = kartei.offene_bilder(werte.hoechstens or None)
+        if werte.auch_beschriebene:
+            # Für einen Neulauf nach einer Änderung am Auftragstext –
+            # etwa seit es ein festes Vokabular gibt. Die Schlagwörter
+            # des Modells werden dabei ersetzt, Monat, Jahr, Kamera,
+            # Farbe und Handarbeit bleiben.
+            offen = list(
+                kartei.verbindung.execute(
+                    "SELECT b.id, b.ist_roh, b.dateityp, "
+                    "  MIN(f.pfad) AS pfad "
+                    "FROM bild b JOIN fundort f ON f.bild_id = b.id "
+                    "WHERE f.fehlt_seit IS NULL "
+                    "  AND b.id NOT IN (SELECT p.bild_id FROM stapel_posten p "
+                    "    JOIN stapel s ON s.id = p.stapel_id "
+                    "    WHERE s.zustand = 'offen') "
+                    "GROUP BY b.id ORDER BY b.id"
+                )
+            )
+            if werte.hoechstens:
+                offen = offen[: werte.hoechstens]
+        else:
+            offen = kartei.offene_bilder(werte.hoechstens or None)
         if not offen:
             print("Es ist nichts offen.")
             return 0
@@ -145,6 +165,9 @@ def main(argumente: list[str] | None = None) -> int:
     a.add_argument("--paket", type=int, default=vw.STAPEL_GROESSE)
     a.add_argument("--hoechstens", type=int, default=0,
                    help="Nur so viele Bilder aufgeben (0 = alle offenen)")
+    a.add_argument("--auch-beschriebene", action="store_true",
+                   dest="auch_beschriebene",
+                   help="Auch schon verschlagwortete Bilder erneut aufgeben")
     a.set_defaults(tun=einreichen)
 
     b = unter.add_parser("nachsehen")
