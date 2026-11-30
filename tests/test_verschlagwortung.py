@@ -656,3 +656,74 @@ class KategorienTest(unittest.TestCase):
     def test_die_liste_bleibt_knapp(self):
         """Das Feine leisten Schlagwörter und Gattungen."""
         self.assertLessEqual(len(v.KATEGORIEN), 12)
+
+
+class VokabularTest(unittest.TestCase):
+    """Das feste Vokabular und die Sperrliste.
+
+    Stephan nannte die Schlagwörter chaotisch, und er hatte recht:
+    3206 Stück, 70 Prozent an höchstens drei Bildern, zwölf Namen für
+    ein Futterhaus. Ursache war eine Entscheidung – bei Kategorien und
+    Gattungen gab es eine feste Liste, bei den Schlagwörtern nicht.
+    """
+
+    def _antwort(self, tags):
+        return json.dumps({
+            "kategorie": "Natur", "gattungen": [],
+            "tags": [{"de": t, "en": t} for t in tags],
+            "beschreibung_de": "x", "beschreibung_en": "x",
+            "enthaelt_personen": False, "text_im_bild": None,
+        })
+
+    def test_das_vokabular_steht_im_auftrag(self):
+        from bilderkartei import vokabular
+
+        text = v.systemtext()
+        self.assertIn(vokabular.BEGRIFFE[0], text)
+        self.assertIn("bevorzugt aus dieser Liste", text)
+
+    def test_eigene_woerter_bleiben_erlaubt(self):
+        """Eine Vorgabe, kein Zaun – sonst fehlte dem Seltenen die
+        Sprache, und das Seltene ist beim Wiederfinden das
+        Entscheidende."""
+        e = v.antwort_auspacken(self._antwort(["gibtesnichtimvokabular"]))
+        self.assertEqual([de for de, _ in e.tags], ["gibtesnichtimvokabular"])
+
+    def test_allerweltswoerter_werden_verworfen(self):
+        """Der Auftragstext bittet darum, die Sperrliste setzt es
+        durch. »foto« tauchte trotz Verbot dreimal wieder auf."""
+        e = v.antwort_auspacken(self._antwort(["foto", "baum", "Detail"]))
+        self.assertEqual([de for de, _ in e.tags], ["baum"])
+
+    def test_nur_allerweltswoerter_gilt_als_fehlschlag(self):
+        """Ein Bild ohne Schlagwort ist kein Ergebnis."""
+        with self.assertRaises(v.VerschlagwortungFehlgeschlagen):
+            v.antwort_auspacken(self._antwort(["foto", "bild"]))
+
+    def test_das_vokabular_enthaelt_die_gesetzten_begriffe(self):
+        """Farben, Gattungen und Monate werden gemessen oder gelesen –
+        das Modell darf sie nicht zur Abstimmung stellen."""
+        from bilderkartei import vokabular
+
+        for wort in ("farbig", "nahaufnahme", "landschaft"):
+            with self.subTest(wort=wort):
+                self.assertIn(wort, vokabular.BEGRIFFE)
+
+    def test_kein_gesperrtes_wort_steht_im_vokabular(self):
+        from bilderkartei import vokabular
+
+        self.assertEqual(set(vokabular.BEGRIFFE) & v.GESPERRT, set())
+
+    def test_der_systemtext_ist_lang_genug_zum_zwischenspeichern(self):
+        """Haiku 5.5 speichert ab 512 Token – darunter geschieht
+        einfach nichts, ohne Fehler. Bei 3778 Bildern wäre das der
+        Unterschied zwischen einem und zwanzig Dollar."""
+        self.assertGreater(len(v.systemtext()) // 4, 512)
+
+    def test_die_anfrage_bittet_um_zwischenspeicherung(self):
+        from bilderkartei.vorschau import Vorschau
+
+        anfrage = v.anfrage_bauen(Vorschau(b"x", 10, 10, "direkt"))
+        self.assertEqual(
+            anfrage["system"][0]["cache_control"], {"type": "ephemeral"}
+        )

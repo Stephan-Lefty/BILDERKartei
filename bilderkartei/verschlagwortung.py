@@ -169,6 +169,47 @@ SYSTEM = (
 
 ANWEISUNG = "Verschlagworte dieses Bild."
 
+
+#: Wörter, die nie als Schlagwort durchgehen.
+#:
+#: Sie passen auf jedes Bild und helfen beim Suchen niemandem. Der
+#: Systemtext untersagt sie seit dem 29.11.2026 ausdrücklich – und
+#: das Modell nimmt sie trotzdem gelegentlich. Eine Anweisung ist
+#: eine Bitte; das hier ist die Zusage. Dreimal wurde »foto« schon
+#: von Hand aus der Kartei entfernt.
+GESPERRT = frozenset(
+    {"foto", "fotografie", "bild", "aufnahme", "detail", "hintergrund",
+     "gegenstand", "oberfläche", "motiv", "objekt"}
+)
+
+
+def systemtext() -> str:
+    """Der Auftrag samt Vokabular.
+
+    Eine Funktion und keine Konstante, weil das Vokabular aus einer
+    eigenen Datei kommt und sich ändern darf, ohne dass dieses Modul
+    neu geladen werden muss.
+
+    **Das Vokabular ist eine Vorgabe, kein Zaun.** Das Modell soll
+    bevorzugt daraus wählen und nur dann ein eigenes Wort nehmen,
+    wenn nichts passt – sonst fehlte dem Seltenen die Sprache, und
+    genau das Seltene ist beim Wiederfinden oft das Entscheidende.
+    """
+    from .vokabular import BEGRIFFE
+
+    if not BEGRIFFE:
+        return SYSTEM
+    return (
+        SYSTEM
+        + "\n\nNimm die Schlagwörter **bevorzugt aus dieser Liste**. "
+        "Sie stammt aus diesem Archiv und hält die Benennung über alle "
+        "Bilder hinweg gleich – ohne sie entstehen zwölf Namen für "
+        "dieselbe Sache.\n\n"
+        "Ein eigenes Wort nur, wenn wirklich nichts passt. Dann "
+        "möglichst knapp und in der Einzahl.\n\n"
+        + ", ".join(BEGRIFFE)
+    )
+
 #: Die Struktur der Antwort. `additionalProperties: false` ist Pflicht,
 #: sonst lehnt die Schnittstelle das Schema ab.
 SCHEMA: dict[str, Any] = {
@@ -376,7 +417,18 @@ def anfrage_bauen(vorschau: Vorschau, modell: str = MODELL) -> dict[str, Any]:
     return {
         "model": modell,
         "max_tokens": ANTWORT_TOKEN,
-        "system": SYSTEM,
+        # Der Systemtext wird zwischengespeichert: Er trägt das
+        # Vokabular und ist bei jedem Bild derselbe – rund 2000 Token,
+        # die sonst 3778-mal neu bezahlt würden. Ein Cache-Treffer
+        # kostet ein Zwanzigstel. Haiku 5.5 speichert ab 512 Token;
+        # unterhalb davon geschieht einfach nichts, ohne Fehler.
+        "system": [
+            {
+                "type": "text",
+                "text": systemtext(),
+                "cache_control": {"type": "ephemeral"},
+            }
+        ],
         "output_config": {"format": {"type": "json_schema", "schema": SCHEMA}},
         "messages": [
             {
@@ -460,6 +512,13 @@ def antwort_auspacken(text: str, modell: str = MODELL) -> Ergebnis:
     ]
     bekannt = {de.casefold() for de, _ in gattungen}
     tags = gattungen + [p for p in tags if p[0].casefold() not in bekannt]
+    # Allerweltswörter fallen hier und nicht im Auftragstext: Der
+    # bittet darum, das hier setzt es durch.
+    tags = [p for p in tags if p[0].strip().casefold() not in GESPERRT]
+    if not tags:
+        raise VerschlagwortungFehlgeschlagen(
+            _("In der Antwort fehlen die Schlagwörter.")
+        )
 
     text_im_bild = inhalt.get("text_im_bild")
     personen = inhalt.get("enthaelt_personen")
