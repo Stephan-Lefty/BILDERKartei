@@ -118,6 +118,20 @@ def _verkleinern(bild: Image.Image, kante: int, deckeln: bool = True) -> Image.I
     return bild
 
 
+def _gedreht(bild: Image.Image, pfad: Path) -> Image.Image:
+    """Die Ausrichtung der Rohdatei auf das extrahierte JPEG anwenden.
+
+    Nur wenn das JPEG selbst keine mitbringt: Manche Hersteller legen
+    eine schon gedrehte Vorschau hinein, und die ein zweites Mal zu
+    drehen wäre schlimmer als gar nicht.
+    """
+    if bild.getexif().get(274):
+        return bild
+    if (drehung := DREHUNG.get(_ausrichtung(pfad))) is not None:
+        return bild.transpose(drehung)
+    return bild
+
+
 def _als_jpeg(bild: Image.Image, herkunft: str) -> Vorschau:
     puffer = io.BytesIO()
     bild.save(puffer, "JPEG", quality=GUETE, optimize=True)
@@ -146,6 +160,38 @@ def _unbunt(bild: Image.Image) -> bool | None:
         # obwohl das Verkleinern durchlief. Dann lieber kein
         # Farbschlagwort als ein geratenes.
         return None
+
+
+#: Wie die EXIF-Ausrichtung in eine Drehung übersetzt wird.
+#:
+#: Nur die drei Fälle, die vorkommen – gespiegelte Ausrichtungen (2, 4,
+#: 5, 7) entstehen in Kameras praktisch nie und würden hier falsch
+#: behandelt, wenn man sie raten wollte.
+DREHUNG = {3: Image.ROTATE_180, 6: Image.ROTATE_270, 8: Image.ROTATE_90}
+
+
+def _ausrichtung(pfad: Path) -> int:
+    """Was die Rohdatei über ihre Ausrichtung sagt.
+
+    Gebraucht, weil `exiftool -b -PreviewImage` ein nacktes JPEG
+    liefert: Das Drehungs-Tag steht in der Rohdatei und wandert nicht
+    mit. Ohne diesen Umweg liegt jedes Hochformat auf der Seite – in
+    der Übersicht **und** vor der Bilderkennung, die es dann liegend
+    beschreibt.
+
+    Aufgefallen ist das erst an Stephans Porträts: Reihenweise
+    Gesichter quer in der Kachel. `ImageOps.exif_transpose` stand
+    längst im Code und tat bei Rohdaten nichts, weil im extrahierten
+    JPEG nichts zu transponieren war.
+    """
+    if not werkzeuge.exiftool_da():
+        return 1
+    try:
+        ergebnis = werkzeuge.exiftool(["-s3", "-n", "-Orientation", str(pfad)])
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        return 1
+    wert = ergebnis.stdout.strip()
+    return int(wert) if wert.isdigit() else 1
 
 
 def _eingebettete(pfad: Path) -> bytes | None:
@@ -254,7 +300,10 @@ def erzeugen(
     if (daten := _eingebettete(pfad)) is not None:
         with Image.open(io.BytesIO(daten)) as bild:
             return _als_jpeg(
-                _verkleinern(bild, kante, not fuer_anzeige), "eingebettet"
+                _verkleinern(
+                    _gedreht(bild, pfad), kante, not fuer_anzeige
+                ),
+                "eingebettet",
             )
 
     if ist_roh and (daten := _entwickelt(pfad)) is not None:

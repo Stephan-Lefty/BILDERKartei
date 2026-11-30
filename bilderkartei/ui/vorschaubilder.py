@@ -142,6 +142,23 @@ def auf_quadrat(bild: QImage, kante: int = KANTE * 2) -> QImage:
     return flaeche
 
 
+#: Hochzuzählen, wenn sich ändert, **wie** eine Kachel entsteht.
+#:
+#: Der Zwischenspeicher hält 1815 Bildchen, und die überleben jede
+#: Programmänderung. Als die Drehung von Hochformat-Rohdaten dazukam,
+#: wirkte sie deshalb nur für Bilder, die noch nie angesehen worden
+#: waren – alle übrigen kamen weiter liegend aus dem Speicher. Stephan
+#: hat es gemeldet, nachdem ich die Behebung schon für fertig erklärt
+#: hatte.
+#:
+#: Mit der Fassung im Pfad zeigt ein neuer Stand auf einen neuen
+#: Ordner, und die alten Kacheln sind damit abgelegt, ohne dass
+#: jemand etwas löschen muss.
+#:
+#: 2 – Drehung aus der Rohdatei (30.11.2026)
+KACHELFASSUNG = 2
+
+
 def _ablage_fuer(pfad: Path) -> Path:
     """Wo das Vorschaubild zwischengelagert wird.
 
@@ -150,7 +167,12 @@ def _ablage_fuer(pfad: Path) -> Path:
     Zeichen, die ein Dateisystem nicht mag.
     """
     kennung = hashlib.sha256(str(pfad).encode("utf-8", "surrogateescape")).hexdigest()
-    return pfade.arbeitsablage() / kennung[:2] / f"{kennung}.jpg"
+    return (
+        pfade.arbeitsablage()
+        / f"v{KACHELFASSUNG}"
+        / kennung[:2]
+        / f"{kennung}.jpg"
+    )
 
 
 class Speicher:
