@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import lokal, pfade, verschlagwortung, zugang
+from .sprache import _
 
 #: Wo die Wahl liegt.
 EINSTELLUNGSDATEI = "dienst.json"
@@ -46,8 +47,10 @@ class Wahl:
 
     def als_satz(self) -> str:
         if self.ist_lokal:
-            return f"Lokales Modell {self.modellname} – kostenlos, dafür langsamer"
-        return f"Claude {self.modellname} – kostet, dafür besser und schneller"
+            return _("Lokales Modell {modell} – kostenlos, dafür "
+                     "langsamer").format(modell=self.modellname)
+        return _("Claude {modell} – kostet, dafür besser und "
+                 "schneller").format(modell=self.modellname)
 
 
 def laden(ordner: Path | None = None) -> Wahl:
@@ -97,11 +100,13 @@ def bereit(wahl: Wahl | None = None) -> tuple[bool, str]:
     if wahl.ist_lokal:
         if not lokal.laeuft():
             return False, (
-                "Das lokale Modell ist nicht erreichbar.\n\n" + lokal.EINRICHTUNG
+                _("Das lokale Modell ist nicht erreichbar.")
+                + "\n\n"
+                + lokal.einrichtung()
             )
         return True, ""
     if not zugang.vorhanden():
-        return False, "Es ist kein Zugangsschlüssel hinterlegt."
+        return False, _("Es ist kein Zugangsschlüssel hinterlegt.")
     return True, ""
 
 

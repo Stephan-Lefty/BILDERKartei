@@ -116,7 +116,7 @@ class DienstWahl(QDialog):
         self.gruppe.addButton(self.lokal)
         innen2.addWidget(self.lokal)
         innen2.addWidget(Ueberschrift(_("Kostet kein Geld")))
-        innen2.addWidget(Fliesstext(lokal.HINWEIS))
+        innen2.addWidget(Fliesstext(lokal.hinweis()))
 
         vorhandene = lokal.modelle()
         zeile = QHBoxLayout()
@@ -138,7 +138,7 @@ class DienstWahl(QDialog):
             innen2.addWidget(
                 Fliesstext(
                     _("Auf diesem Rechner läuft kein lokales Modell. So "
-                      "richten Sie eines ein:") + "\n\n" + lokal.EINRICHTUNG,
+                      "richten Sie eines ein:") + "\n\n" + lokal.einrichtung(),
                     leise=True,
                 )
             )

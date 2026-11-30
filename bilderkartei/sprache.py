@@ -553,6 +553,54 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
         "Hilfe zu {programm}": "{programm} help",
         "Erklärt, was Geld kostet und was nicht – und wie gesucht wird":
             "Explains what costs money and what does not – and how to search",
+        'Claude {modell} – kostet, dafür besser und schneller':
+            'Claude {modell} – costs money, but better and faster',
+        'Lokales Modell {modell} – kostenlos, dafür langsamer':
+            'Local model {modell} – free of charge, but slower',
+        'Das lokale Modell ist nicht erreichbar.':
+            'The local model cannot be reached.',
+        'Es ist kein Zugangsschlüssel hinterlegt.':
+            'No access key is stored.',
+        'Das lokale Modell rechnet auf Ihrem Rechner: keine Kosten, keine Bilder außer Haus. Dafür dauert es deutlich länger – mit einer Mittelklasse-Grafikkarte einige Sekunden je Bild –, und die Schlagwörter sind gröber als bei Claude. Die offenen Modelle sind überwiegend auf Englisch trainiert; deutsche Begriffe geraten holpriger.':
+            'The local model runs on your own computer: no cost, no pictures leaving the house. In return it takes considerably longer – a few seconds per picture on a mid-range graphics card – and the keywords are coarser than with Claude. The open models are mostly trained on English; German terms come out clumsier.',
+        'Ollama installieren und ein Bildmodell holen:':
+            'Install Ollama and fetch an image model:',
+        '{typ} ließ sich nicht in ein Bild umwandeln':
+            '{typ} could not be turned into a picture',
+        'Diese Datei':
+            'This file',
+        'Für Rohdaten der Kameras wird exiftool gebraucht':
+            'Raw camera data needs exiftool',
+        'Es ist nichts zu verschlagworten.':
+            'There is nothing to add keywords to.',
+        'unter 1 Cent':
+            'under 1 cent',
+        'etwa {zahl} Cent':
+            'about {zahl} cents',
+        'etwa {zahl} US-Dollar':
+            'about {zahl} US dollars',
+        'Für das Modell {modell} ist kein Preis hinterlegt – was {bilder} Bilder kosten, lässt sich hier nicht sagen. Nachzusehen in der Preisliste von Anthropic.':
+            "No price is stored for the model {modell} – what {bilder} pictures cost cannot be said here. Look it up in Anthropic's price list.",
+        '{bilder} Bilder verschlagworten über die Stapelverarbeitung kostet {betrag} (Preisstand {stand}).':
+            'Adding keywords to {bilder} pictures as a batch costs {betrag} (prices as of {stand}).',
+        '{bilder} Bilder verschlagworten kostet {betrag} (Preisstand {stand}).':
+            'Adding keywords to {bilder} pictures costs {betrag} (prices as of {stand}).',
+        '{fertig} von {gesamt} Bildern fertig':
+            '{fertig} of {gesamt} pictures done',
+        '{zahl} gescheitert':
+            '{zahl} failed',
+        'Der Stapel ist durch: {teil}.':
+            'The batch is finished: {teil}.',
+        'Der Stapel läuft: {zahl} von {gesamt} Bildern sind noch in Arbeit.':
+            'The batch is running: {zahl} of {gesamt} pictures are still being worked on.',
+        'Der Stapel mit {gesamt} Bildern wurde eingereicht.':
+            'The batch with {gesamt} pictures has been submitted.',
+        'aus der Umgebungsvariablen {name}':
+            'from the environment variable {name}',
+        'in BILDERKartei hinterlegt':
+            'stored in BILDERKartei',
+        'nicht hinterlegt':
+            'not stored',
         # -- Knöpfe, die überall vorkommen -----------------------------
         "Abbrechen": "Cancel",
         "Weiter": "Continue",

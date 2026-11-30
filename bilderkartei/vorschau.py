@@ -267,9 +267,13 @@ def erzeugen(
     # Auffangnetz, das aus »ging nicht« ein leeres Ergebnis macht, erzeugt
     # eine falsche Auskunft - und die fällt niemandem auf, weil sie
     # aussieht wie ein Ergebnis.
-    grund = f"{typ or 'Diese Datei'} ließ sich nicht in ein Bild umwandeln"
+    grund = _("{typ} ließ sich nicht in ein Bild umwandeln").format(
+        typ=typ or _("Diese Datei")
+    )
     if ist_roh and not werkzeuge.exiftool_da():
-        grund += ". Für Rohdaten der Kameras wird exiftool gebraucht"
+        grund += ". " + _(
+            "Für Rohdaten der Kameras wird exiftool gebraucht"
+        )
     elif letzter_fehler is not None:
         grund += f": {letzter_fehler}"
     raise KeineVorschau(f"{grund}.\n{pfad}")

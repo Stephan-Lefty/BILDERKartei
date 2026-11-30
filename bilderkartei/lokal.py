@@ -182,18 +182,32 @@ def modelle(adresse: str = ADRESSE) -> list[str]:
 #: Was in der Oberfläche steht, wenn jemand das Lokale wählt. Hier und
 #: nicht im Fenster, damit die Aussage an einer Stelle steht - sie ist
 #: eine Zusage über Qualität, und solche gehören nicht verstreut.
-HINWEIS = (
-    "Das lokale Modell rechnet auf Ihrem Rechner: keine Kosten, keine "
-    "Bilder außer Haus. Dafür dauert es deutlich länger – mit einer "
-    "Mittelklasse-Grafikkarte einige Sekunden je Bild –, und die "
-    "Schlagwörter sind gröber als bei Claude. Die offenen Modelle sind "
-    "überwiegend auf Englisch trainiert; deutsche Begriffe geraten "
-    "holpriger."
-)
+def hinweis() -> str:
+    """Was in der Oberfläche steht, wenn jemand das Lokale wählt.
 
-EINRICHTUNG = (
-    "Ollama installieren und ein Bildmodell holen:\n\n"
-    "sudo pacman -S ollama\n\n"
-    "systemctl --user enable --now ollama\n\n"
-    "ollama pull qwen2.5vl:7b"
-)
+    Eine Funktion und keine Konstante: Der Text hängt an der
+    eingestellten Sprache, und die steht beim Laden des Moduls noch
+    nicht fest.
+    """
+    return _(
+        "Das lokale Modell rechnet auf Ihrem Rechner: keine Kosten, keine "
+        "Bilder außer Haus. Dafür dauert es deutlich länger – mit einer "
+        "Mittelklasse-Grafikkarte einige Sekunden je Bild –, und die "
+        "Schlagwörter sind gröber als bei Claude. Die offenen Modelle sind "
+        "überwiegend auf Englisch trainiert; deutsche Begriffe geraten "
+        "holpriger."
+    )
+
+
+def einrichtung() -> str:
+    """Wie ein lokales Modell nachzurüsten ist.
+
+    Die Befehle bleiben unübersetzt – sie werden kopiert, nicht
+    gelesen.
+    """
+    return (
+        _("Ollama installieren und ein Bildmodell holen:")
+        + "\n\nsudo pacman -S ollama"
+        + "\n\nsystemctl --user enable --now ollama"
+        + "\n\nollama pull qwen2.5vl:7b"
+    )

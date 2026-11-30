@@ -301,25 +301,34 @@ class Schaetzung:
         gelesen.
         """
         if self.bilder == 0:
-            return "Es ist nichts zu verschlagworten."
-        weg = " über die Stapelverarbeitung" if self.stapel else ""
+            return _("Es ist nichts zu verschlagworten.")
         if self.dollar < 0.01:
-            betrag = "unter 1 Cent"
+            betrag = _("unter 1 Cent")
         elif self.dollar < 1:
-            betrag = f"etwa {self.dollar * 100:.0f} Cent"
+            betrag = _("etwa {zahl} Cent").format(
+                zahl=f"{self.dollar * 100:.0f}"
+            )
         else:
-            betrag = f"etwa {self.dollar:.2f} US-Dollar"
+            betrag = _("etwa {zahl} US-Dollar").format(
+                zahl=f"{self.dollar:.2f}"
+            )
         if not self.preis_bekannt:
             # Lieber zugeben, dass die Zahl nichts aussagt, als eine
             # hinzuschreiben, die nach Auskunft aussieht.
-            return (
-                f"Für das Modell {self.modell} ist kein Preis hinterlegt – "
-                f"was {self.bilder} Bilder kosten, lässt sich hier nicht "
-                "sagen. Nachzusehen in der Preisliste von Anthropic."
-            )
-        return (
-            f"{self.bilder} Bilder verschlagworten{weg} kostet {betrag} "
-            f"(Preisstand {self.stand})."
+            return _(
+                "Für das Modell {modell} ist kein Preis hinterlegt – was "
+                "{bilder} Bilder kosten, lässt sich hier nicht sagen. "
+                "Nachzusehen in der Preisliste von Anthropic."
+            ).format(modell=self.modell, bilder=self.bilder)
+        vorlage = (
+            _("{bilder} Bilder verschlagworten über die Stapelverarbeitung "
+              "kostet {betrag} (Preisstand {stand}).")
+            if self.stapel
+            else _("{bilder} Bilder verschlagworten kostet {betrag} "
+                   "(Preisstand {stand}).")
+        )
+        return vorlage.format(
+            bilder=self.bilder, betrag=betrag, stand=self.stand
         )
 
 
@@ -579,16 +588,22 @@ class StapelStand:
 
     def als_satz(self) -> str:
         if self.abgeschlossen:
-            teil = f"{self.fertig} von {self.gesamt} Bildern fertig"
-            if self.gescheitert:
-                teil += f", {self.gescheitert} gescheitert"
-            return f"Der Stapel ist durch: {teil}."
-        if self.verarbeitet:
-            return (
-                f"Der Stapel läuft: {self.verarbeitet} von {self.gesamt} "
-                "Bildern sind noch in Arbeit."
+            teil = _("{fertig} von {gesamt} Bildern fertig").format(
+                fertig=self.fertig, gesamt=self.gesamt
             )
-        return f"Der Stapel mit {self.gesamt} Bildern wurde eingereicht."
+            if self.gescheitert:
+                teil += ", " + _("{zahl} gescheitert").format(
+                    zahl=self.gescheitert
+                )
+            return _("Der Stapel ist durch: {teil}.").format(teil=teil)
+        if self.verarbeitet:
+            return _(
+                "Der Stapel läuft: {zahl} von {gesamt} Bildern sind noch in "
+                "Arbeit."
+            ).format(zahl=self.verarbeitet, gesamt=self.gesamt)
+        return _("Der Stapel mit {gesamt} Bildern wurde eingereicht.").format(
+            gesamt=self.gesamt
+        )
 
 
 def stapel_anfrage(bild_id: int, vorschau: Vorschau, modell: str = MODELL) -> dict:

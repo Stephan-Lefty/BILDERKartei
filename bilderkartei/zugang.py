@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 
 from . import pfade
+from .sprache import _
 
 #: Name der Datei im Einstellungsordner.
 SCHLUESSELDATEI = "zugangsschluessel"
@@ -71,10 +72,10 @@ def vorhanden() -> bool:
 def woher() -> str:
     """Für die Anzeige: Wo der gültige Schlüssel herkommt."""
     if aus_umgebung():
-        return f"aus der Umgebungsvariablen {UMGEBUNG}"
+        return _("aus der Umgebungsvariablen {name}").format(name=UMGEBUNG)
     if gespeicherter():
-        return "in BILDERKartei hinterlegt"
-    return "nicht hinterlegt"
+        return _("in BILDERKartei hinterlegt")
+    return _("nicht hinterlegt")
 
 
 def sieht_aus_wie_schluessel(wert: str) -> bool:
