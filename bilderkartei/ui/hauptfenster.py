@@ -483,13 +483,36 @@ class Hauptfenster(QMainWindow):
         self._suchen()
 
     def _schlagwoerter_laden(self) -> None:
+        """Die Seitenleiste füllen – gruppiert und alphabetisch.
+
+        Jahr, Monat, Aufnahmegerät und Farbe stehen oben in ihrer
+        eigenen Ordnung, der Rest darunter von A bis Z. Nach
+        Häufigkeit sortiert war die Liste bei dreitausend
+        Schlagwörtern nicht mehr zu gebrauchen.
+        """
+        # Die Auswahl überlebt das Neuaufbauen: Wer ein Schlagwort
+        # hinzufügt, steht sonst plötzlich wieder vor der
+        # Gesamtübersicht.
+        vorher = {e.data(Qt.UserRole) for e in self.schlagwortliste.selectedItems()}
         self.schlagwortliste.blockSignals(True)
         self.schlagwortliste.clear()
-        for zeile in self.kartei.haeufige_tags(60):
-            eintrag = QListWidgetItem(f"{zeile['de']}  ({zeile['anzahl']})")
-            eintrag.setData(Qt.UserRole, zeile["de"])
-            eintrag.setToolTip(f"englisch: {zeile['en']}")
-            self.schlagwortliste.addItem(eintrag)
+        for titel, zeilen in self.kartei.tags_fuer_leiste():
+            if not zeilen:
+                continue
+            kopf = QListWidgetItem(f"— {titel} —")
+            # Nicht auswählbar: Eine Überschrift, die den Filter
+            # auslöst und nichts findet, sieht aus wie ein Fehler.
+            kopf.setFlags(Qt.NoItemFlags)
+            schrift = kopf.font()
+            schrift.setBold(True)
+            kopf.setFont(schrift)
+            self.schlagwortliste.addItem(kopf)
+            for zeile in zeilen:
+                eintrag = QListWidgetItem(f"{zeile['de']}  ({zeile['anzahl']})")
+                eintrag.setData(Qt.UserRole, zeile["de"])
+                eintrag.setToolTip(f"englisch: {zeile['en']}")
+                eintrag.setSelected(zeile["de"] in vorher)
+                self.schlagwortliste.addItem(eintrag)
         self.schlagwortliste.blockSignals(False)
 
     # -- Ordner einlesen ---------------------------------------------------

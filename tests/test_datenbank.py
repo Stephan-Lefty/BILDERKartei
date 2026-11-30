@@ -1029,3 +1029,93 @@ class HerkunftTest(unittest.TestCase):
         self.assertEqual(herkunft["farbig"], "datei")
         self.assertEqual(herkunft["sony 6600"], "datei")
         self.assertEqual(herkunft["baum"], "modell")
+
+
+class LeisteSortierungTest(unittest.TestCase):
+    """Die Seitenleiste: gruppiert und alphabetisch.
+
+    Stephans Vorgabe vom 30.11.2026: »die Schlagworte nach ABC
+    sortieren […] Und die Jahre, Monate und die Aufnahmegeräte ganz
+    oben fixieren«.
+    """
+
+    def setUp(self):
+        self.ordner = tempfile.TemporaryDirectory()
+        self.kartei = datenbank.Kartei.oeffnen(Path(self.ordner.name) / "k.sqlite")
+        self.bild, _ = self.kartei.fundort_merken(
+            Befund(Path("/a/1.jpg"), 1, "h1", "JPEG", "JPG", True, False,
+                   aufnahme_zeit="2026-10-17 11:41:14", kamera="ILCE-6600")
+        )
+        self.zweites, _ = self.kartei.fundort_merken(
+            Befund(Path("/a/2.jpg"), 2, "h2", "JPEG", "JPG", True, False,
+                   aufnahme_zeit="2025-02-03 08:00:00", kamera="DJI FC7703")
+        )
+        self.kartei.farb_tag_setzen(self.bild, False)
+        self.kartei.farb_tag_setzen(self.zweites, True)
+
+    def tearDown(self):
+        self.kartei.schliessen()
+        self.ordner.cleanup()
+
+    def _gruppen(self):
+        return {t: [z["de"] for z in zs] for t, zs in self.kartei.tags_fuer_leiste()}
+
+    def test_die_gruppen_stehen_in_dieser_reihenfolge(self):
+        self.assertEqual(
+            [t for t, _ in self.kartei.tags_fuer_leiste()],
+            ["Jahr", "Monat", "Aufnahmegerät", "Farbe", "Schlagwörter"],
+        )
+
+    def test_jahre_neueste_zuerst(self):
+        self.assertEqual(self._gruppen()["Jahr"], ["2026", "2025"])
+
+    def test_monate_chronologisch_nicht_alphabetisch(self):
+        """Alphabetisch stünde April vor Februar und Januar."""
+        self.assertEqual(self._gruppen()["Monat"], ["Februar", "Oktober"])
+
+    def test_kameras_stehen_beim_aufnahmegeraet(self):
+        self.assertEqual(
+            sorted(self._gruppen()["Aufnahmegerät"]), ["Drohnenaufnahme", "Sony 6600"]
+        )
+
+    def test_farbe_steht_nicht_beim_aufnahmegeraet(self):
+        """casefold() macht aus »schwarzweiß« ein »schwarzweiss«.
+
+        Mit dem ß geschrieben traf der Vergleich nie, und die Farbe
+        landete bei den Geräten.
+        """
+        gruppen = self._gruppen()
+        self.assertEqual(sorted(gruppen["Farbe"]), ["farbig", "schwarzweiß"])
+        self.assertNotIn("schwarzweiß", gruppen["Aufnahmegerät"])
+
+    def test_schlagwoerter_alphabetisch(self):
+        for wort in ("zaun", "apfel", "nebel"):
+            self.kartei.tag_hinzufuegen(self.bild, wort)
+        self.assertEqual(self._gruppen()["Schlagwörter"], ["apfel", "nebel", "zaun"])
+
+    def test_neues_schlagwort_ordnet_sich_ein(self):
+        """Nicht hinten anhängen – dazwischen."""
+        for wort in ("apfel", "zaun"):
+            self.kartei.tag_hinzufuegen(self.bild, wort)
+        self.kartei.tag_hinzufuegen(self.bild, "nebel")
+        self.assertEqual(self._gruppen()["Schlagwörter"], ["apfel", "nebel", "zaun"])
+
+    def test_umlaute_stehen_an_der_richtigen_stelle(self):
+        """»Übergang« gehört zu U und nicht hinter Z."""
+        for wort in ("zaun", "übergang", "bär", "baum", "bahn"):
+            self.kartei.tag_hinzufuegen(self.bild, wort)
+        self.assertEqual(
+            self._gruppen()["Schlagwörter"],
+            ["bahn", "bär", "baum", "übergang", "zaun"],
+        )
+
+    def test_sortierschluessel_entschaerft_nur_fuers_sortieren(self):
+        self.assertEqual(datenbank.sortierschluessel("Bär")[0], "bar")
+        self.assertEqual(datenbank.sortierschluessel("Straße")[0], "strasse")
+
+    def test_leere_gruppen_bleiben_leer(self):
+        """Die Oberfläche blendet sie dann aus."""
+        with datenbank.Kartei.oeffnen(Path(self.ordner.name) / "leer.sqlite") as leer:
+            self.assertEqual(
+                [len(z) for _, z in leer.tags_fuer_leiste()], [0, 0, 0, 0, 0]
+            )

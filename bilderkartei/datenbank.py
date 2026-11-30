@@ -294,6 +294,31 @@ def kamera_tag(kamera: str) -> list[tuple[str, str]]:
     return [namen]
 
 
+#: Wie Umlaute einsortiert werden. Pythons `sorted` stellt »Übergang«
+#: hinter »Zaun«, weil es nach Unicode-Nummern vergleicht. Für eine
+#: Liste, in der jemand ein Wort sucht, ist das falsch.
+#:
+#: Genommen wird die DIN-5007-1-Ordnung (ä wie a), nicht die
+#: Telefonbuchvariante (ä wie ae): In einer Schlagwortliste sucht
+#: niemand »Bär« unter »Bae«.
+UMLAUTE = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss",
+                         "Ä": "A", "Ö": "O", "Ü": "U",
+                         "é": "e", "è": "e", "ê": "e", "á": "a", "à": "a",
+                         "í": "i", "ó": "o", "ú": "u", "ñ": "n", "ç": "c"})
+
+
+def sortierschluessel(wort: str) -> tuple[str, str]:
+    """Wonach ein Schlagwort in der Liste einsortiert wird.
+
+    Zwei Teile: zuerst die entschärfte Form, damit »Bär« zwischen
+    »Bahn« und »Baum« steht; dann das Wort selbst, damit »Bar« und
+    »Bär« eine feste Reihenfolge untereinander haben und die Liste
+    nicht bei jedem Aufbau springt.
+    """
+    klein = wort.casefold()
+    return (klein.translate(UMLAUTE), klein)
+
+
 def _jetzt() -> str:
     """Zeitstempel in UTC, als ISO-8601 mit Zeitzone.
 
@@ -585,6 +610,7 @@ class Kartei:
             self._tags_setzen(
                 bild_id,
                 zeit_tags(befund.aufnahme_zeit) + kamera_tag(befund.kamera),
+                herkunft="datei",
             )
 
         else:
@@ -603,9 +629,11 @@ class Kartei:
                         (befund.aufnahme_zeit, befund.kamera or None, bild_id),
                     )
                     self._tags_setzen(
-                bild_id,
-                zeit_tags(befund.aufnahme_zeit) + kamera_tag(befund.kamera),
-            )
+                        bild_id,
+                        zeit_tags(befund.aufnahme_zeit)
+                        + kamera_tag(befund.kamera),
+                        herkunft="datei",
+                    )
 
         self.verbindung.execute(
             "INSERT INTO fundort (bild_id, pfad, endung_passt, zuerst_gesehen, zuletzt_gesehen) "
@@ -1243,6 +1271,68 @@ class Kartei:
                 (grenze,),
             )
         )
+
+    def tags_fuer_leiste(self) -> list[tuple[str, list[sqlite3.Row]]]:
+        """Alle Schlagwörter, gruppiert und sortiert – für die Seitenleiste.
+
+        Nach Häufigkeit sortiert war die Liste bei dreitausend
+        Schlagwörtern nicht mehr benutzbar: Wer »nebel« sucht, weiß
+        nicht, ob es auf Platz 40 oder 400 steht. Alphabetisch findet
+        man es, ohne zu suchen.
+
+        **Vier Gruppen stehen oben, in ihrer eigenen Ordnung.** Jahre
+        und Monate alphabetisch zu sortieren hieße, April vor Januar
+        zu stellen – sie haben eine natürliche Reihenfolge, und die
+        ist die nützliche. Die Aufnahmegeräte und die Farbe stehen
+        dabei, weil sie wie Jahr und Monat aus der Datei stammen und
+        nicht aus dem Bildinhalt; es sind eine Handvoll Einträge, die
+        man ständig braucht und nicht zwischen dreitausend suchen
+        will.
+
+        Darunter der Rest alphabetisch, mit Umlauten an der richtigen
+        Stelle: »Übergang« gehört zu U und nicht hinter Z.
+        """
+        reihen = list(
+            self.verbindung.execute(
+                "SELECT COALESCE(NULLIF(t.anzeige, ''), t.de) AS de, t.en, t.de AS roh, "
+                "MAX(bt.herkunft) AS herkunft, COUNT(*) AS anzahl "
+                "FROM bild_tag bt JOIN tag t ON t.id = bt.tag_id GROUP BY t.id"
+            )
+        )
+        monate = {de.casefold(): nr for nr, (de, _) in MONATE.items()}
+        # casefold() macht aus »schwarzweiß« ein »schwarzweiss« – und
+        # genau so steht es in der Vergleichsspalte. Mit dem ß
+        # geschrieben traf der Vergleich nie, und die Farbe landete
+        # bei den Aufnahmegeräten.
+        farben = {"schwarzweiß".casefold(), "farbig".casefold()}
+
+        jahre, monatsliste, geraete, farbliste, rest = [], [], [], [], []
+        for zeile in reihen:
+            roh = zeile["roh"]
+            if len(roh) == 4 and roh.isdigit():
+                jahre.append(zeile)
+            elif roh in monate:
+                monatsliste.append(zeile)
+            elif roh in farben:
+                farbliste.append(zeile)
+            elif zeile["herkunft"] == "datei":
+                geraete.append(zeile)
+            else:
+                rest.append(zeile)
+
+        jahre.sort(key=lambda z: z["roh"], reverse=True)
+        monatsliste.sort(key=lambda z: monate[z["roh"]])
+        geraete.sort(key=lambda z: sortierschluessel(z["de"]))
+        farbliste.sort(key=lambda z: sortierschluessel(z["de"]))
+        rest.sort(key=lambda z: sortierschluessel(z["de"]))
+
+        return [
+            ("Jahr", jahre),
+            ("Monat", monatsliste),
+            ("Aufnahmegerät", geraete),
+            ("Farbe", farbliste),
+            ("Schlagwörter", rest),
+        ]
 
     # -- Ordner und Zahlen -------------------------------------------------
 
