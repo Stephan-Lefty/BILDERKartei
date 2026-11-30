@@ -806,3 +806,118 @@ class FarbTagTest(unittest.TestCase):
         self.kartei.tag_entfernen(self.bild, "farbig")
         self.kartei.farb_tag_setzen(self.bild, False)
         self.assertNotIn("farbig", self._namen())
+
+
+class ZusammenfuehrenTest(unittest.TestCase):
+    """Rohdatei und JPEG als ein Foto.
+
+    Stephans Vorgabe vom 30.11.2026: »fasse ARW und JPG zusammen«.
+    Betraf 1612 von 5405 Einträgen – jedes Motiv zweimal in der
+    Trefferliste und zweimal bezahlt.
+    """
+
+    def setUp(self):
+        self.ordner = tempfile.TemporaryDirectory()
+        self.kartei = datenbank.Kartei.oeffnen(Path(self.ordner.name) / "k.sqlite")
+        self.jpg, _ = self.kartei.fundort_merken(
+            Befund(Path("/a/B1.jpg"), 10, "hj", "JPEG", "JPG", True, False,
+                   aufnahme_zeit="2026-02-14 09:47:44", kamera="ILCE-6600")
+        )
+        self.raw, _ = self.kartei.fundort_merken(
+            Befund(Path("/a/B1.ARW"), 99, "hr", "ARW", "ARW", True, True,
+                   aufnahme_zeit="2026-02-14 09:47:44", kamera="ILCE-6600")
+        )
+
+    def tearDown(self):
+        self.kartei.schliessen()
+        self.ordner.cleanup()
+
+    def test_aus_zwei_wird_eines(self):
+        self.assertEqual(self.kartei.zahlen().bilder, 2)
+        self.assertTrue(self.kartei.zusammenfuehren(self.jpg, self.raw))
+        self.assertEqual(self.kartei.zahlen().bilder, 1)
+
+    def test_beide_dateien_bleiben_auffindbar(self):
+        """Keine Datei wird angefasst – nur die Kartei umsortiert."""
+        self.kartei.zusammenfuehren(self.jpg, self.raw)
+        pfade = {p.name for p in self.kartei.pfade_von(self.jpg)}
+        self.assertEqual(pfade, {"B1.jpg", "B1.ARW"})
+
+    def test_die_rohdatei_wird_wiedererkannt(self):
+        """Sonst machte das Zusammenführen sich selbst rückgängig.
+
+        Der Fingerabdruck der aufgegebenen Datei hat in »bild« keinen
+        Platz mehr. Ohne »weiterer_abdruck« legte der nächste
+        Durchlauf sie erneut als eigenes Bild an.
+        """
+        self.kartei.zusammenfuehren(self.jpg, self.raw)
+        self.assertEqual(self.kartei.bild_id_fuer(99, "hr"), self.jpg)
+
+    def test_erneutes_einlesen_legt_nichts_neu_an(self):
+        self.kartei.zusammenfuehren(self.jpg, self.raw)
+        kennung, neu = self.kartei.fundort_merken(
+            Befund(Path("/a/B1.ARW"), 99, "hr", "ARW", "ARW", True, True,
+                   aufnahme_zeit="2026-02-14 09:47:44", kamera="ILCE-6600")
+        )
+        self.assertEqual(kennung, self.jpg)
+        self.assertFalse(neu)
+        self.assertEqual(self.kartei.zahlen().bilder, 1)
+
+    def test_schlagwoerter_beider_bleiben(self):
+        """Sie sind bezahlt – zwei Beschreibungen ergänzen sich."""
+        self.kartei.tag_hinzufuegen(self.jpg, "meise")
+        self.kartei.tag_hinzufuegen(self.raw, "futterhaus")
+        self.kartei.zusammenfuehren(self.jpg, self.raw)
+        namen = [de for de, _ in self.kartei.tags_von(self.jpg)]
+        self.assertIn("meise", namen)
+        self.assertIn("futterhaus", namen)
+
+    def test_verschlagwortung_wird_uebernommen(self):
+        """Wenn nur die Rohdatei schon beschrieben ist."""
+        self.kartei.verschlagwortung_schreiben(
+            self.raw, ("Tiere", "Animals"), [("vogel", "bird")],
+            beschreibung_de="Eine Meise."
+        )
+        self.kartei.zusammenfuehren(self.jpg, self.raw)
+        zeile = self.kartei.verbindung.execute(
+            "SELECT beschreibung_de, kategorie_id, verschlagwortet FROM bild WHERE id = ?",
+            (self.jpg,),
+        ).fetchone()
+        self.assertEqual(zeile["beschreibung_de"], "Eine Meise.")
+        self.assertIsNotNone(zeile["kategorie_id"])
+        self.assertIsNotNone(zeile["verschlagwortet"])
+
+    def test_vorhandenes_wird_nicht_ueberschrieben(self):
+        """Was der Anwender schon gelesen hat, bleibt stehen."""
+        self.kartei.verschlagwortung_schreiben(
+            self.jpg, ("Tiere", "Animals"), [("vogel", "bird")],
+            beschreibung_de="Die behaltene Fassung."
+        )
+        self.kartei.verschlagwortung_schreiben(
+            self.raw, ("Natur", "Nature"), [("baum", "tree")],
+            beschreibung_de="Die aufgegebene."
+        )
+        self.kartei.zusammenfuehren(self.jpg, self.raw)
+        zeile = self.kartei.verbindung.execute(
+            "SELECT beschreibung_de FROM bild WHERE id = ?", (self.jpg,)
+        ).fetchone()
+        self.assertEqual(zeile["beschreibung_de"], "Die behaltene Fassung.")
+
+    def test_sich_selbst_zusammenfuehren_tut_nichts(self):
+        self.assertFalse(self.kartei.zusammenfuehren(self.jpg, self.jpg))
+        self.assertEqual(self.kartei.zahlen().bilder, 2)
+
+    def test_unbekanntes_bild_meldet_falsch(self):
+        self.assertFalse(self.kartei.zusammenfuehren(self.jpg, 9999))
+
+    def test_dreiergruppe_bleibt_zusammen(self):
+        """Sonst zerfällt sie beim nächsten Durchlauf wieder."""
+        drittes, _ = self.kartei.fundort_merken(
+            Befund(Path("/a/B1.tif"), 50, "ht", "TIFF", "TIF", True, False,
+                   aufnahme_zeit="2026-02-14 09:47:44")
+        )
+        self.kartei.zusammenfuehren(self.jpg, self.raw)
+        self.kartei.zusammenfuehren(self.jpg, drittes)
+        self.assertEqual(self.kartei.zahlen().bilder, 1)
+        self.assertEqual(self.kartei.bild_id_fuer(99, "hr"), self.jpg)
+        self.assertEqual(self.kartei.bild_id_fuer(50, "ht"), self.jpg)

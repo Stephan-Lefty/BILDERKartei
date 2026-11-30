@@ -93,6 +93,32 @@ GRUNDTOKEN = 700
 #:
 #: Mehrere dürfen zutreffen: Eine Drohnenaufnahme einer Bergkette ist
 #: Luftaufnahme **und** Landschaft.
+#: Die Kategorien, als feste Auswahl – genau eine je Bild.
+#:
+#: Frei gewählt zerfasert sie. In der Stichprobe vom 30.11.2026 kamen
+#: bei dreißig Bildern schon zehn Kategorien heraus, darunter »Tiere«
+#: **und** »Tierfotografie«, »Landschaft« **und** »Natur und
+#: Landschaft« **und** »Landschaft aus der Luft«. Dasselbe Foto als
+#: Rohdatei und als JPEG bekam zwei verschiedene. Hochgerechnet auf
+#: 5405 Bilder wären das hunderte Einzelstücke – als Ordnungsmerkmal
+#: wertlos.
+#:
+#: Bewusst grob gehalten: Das Feine leisten die Schlagwörter und die
+#: Gattungen. Eine Kategorie soll die Kartei in eine Handvoll Fächer
+#: teilen, nicht in sechzig.
+KATEGORIEN: dict[str, str] = {
+    "Natur": "Nature",
+    "Tiere": "Animals",
+    "Pflanzen": "Plants",
+    "Landschaft": "Landscape",
+    "Menschen": "People",
+    "Architektur": "Architecture",
+    "Technik": "Technology",
+    "Essen": "Food",
+    "Dokument": "Document",
+    "Sonstiges": "Other",
+}
+
 GATTUNGEN: dict[str, str] = {
     "nahaufnahme": "close-up",
     "landschaft": "landscape",
@@ -125,6 +151,10 @@ SYSTEM = (
     "Paar. Verwende gebräuchliche Wörter, wie sie jemand beim Suchen "
     "eintippen würde.\n\n"
     "Wenn Text im Bild steht und lesbar ist, gib ihn wörtlich wieder.\n\n"
+    "Ordne das Bild genau einer Kategorie aus der vorgegebenen Liste "
+    "zu – dem Fach, in das es am ehesten gehört. Im Zweifel das "
+    "Hauptmotiv: Ein Reh auf einer Bergwiese ist »Tiere«, dieselbe "
+    "Wiese ohne Reh ist »Landschaft«.\n\n"
     "Ordne das Bild außerdem einer oder mehreren Gattungen aus der "
     "vorgegebenen Liste zu – nimm nur die, die wirklich zutreffen. Eine "
     "Luftaufnahme einer Bergkette ist »luftaufnahme« und »landschaft«; "
@@ -144,14 +174,12 @@ SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "kategorie": {
-            "type": "object",
-            "description": "Eine übergeordnete Einordnung, frei gewählt.",
-            "properties": {
-                "de": {"type": "string"},
-                "en": {"type": "string"},
-            },
-            "required": ["de", "en"],
-            "additionalProperties": False,
+            "type": "string",
+            "description": (
+                "Das eine Fach, in das das Bild am ehesten gehört. "
+                "Genau einer der vorgegebenen Werte."
+            ),
+            "enum": sorted(KATEGORIEN),
         },
         "gattungen": {
             "type": "array",
@@ -382,14 +410,22 @@ def antwort_auspacken(text: str, modell: str = MODELL) -> Ergebnis:
     if not isinstance(inhalt, dict):
         raise VerschlagwortungFehlgeschlagen("Die Antwort war kein Objekt.")
 
+    # Die Kategorie kommt als bloßer Name und wird hier übersetzt –
+    # wie bei den Gattungen die englische Form aus der Tabelle, nicht
+    # aus der Antwort.
     kategorie_roh = inhalt.get("kategorie")
-    kategorie = ("", "")
     if isinstance(kategorie_roh, dict):
-        kategorie = (
-            str(kategorie_roh.get("de", "")).strip(),
-            str(kategorie_roh.get("en", "")).strip(),
-        )
-    if not kategorie[0]:
+        # Eine Antwort nach dem alten Schema, etwa aus einem Stapel,
+        # der vor dieser Umstellung eingereicht wurde. Sie wegzuwerfen
+        # hieße, sie noch einmal zu bezahlen.
+        kategorie_roh = str(kategorie_roh.get("de", "")).strip()
+    name = str(kategorie_roh or "").strip()
+    treffer = {k.casefold(): k for k in KATEGORIEN}.get(name.casefold())
+    if treffer is not None:
+        kategorie = (treffer, KATEGORIEN[treffer])
+    elif name:
+        kategorie = (name, name)
+    else:
         raise VerschlagwortungFehlgeschlagen("In der Antwort fehlt die Kategorie.")
 
     tags = _paare(inhalt.get("tags"))

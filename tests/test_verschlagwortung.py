@@ -20,7 +20,7 @@ from bilderkartei import verschlagwortung as v
 from bilderkartei.vorschau import Vorschau
 
 GUTE_ANTWORT = {
-    "kategorie": {"de": "landschaft", "en": "landscape"},
+    "kategorie": {"de": "Landschaft", "en": "landscape"},
     "tags": [
         {"de": "berg", "en": "mountain"},
         {"de": "schnee", "en": "snow"},
@@ -140,7 +140,7 @@ class AnfrageTest(unittest.TestCase):
 class AuspackenTest(unittest.TestCase):
     def test_gute_antwort_wird_ausgepackt(self):
         ergebnis = v.antwort_auspacken(json.dumps(GUTE_ANTWORT))
-        self.assertEqual(ergebnis.kategorie, ("landschaft", "landscape"))
+        self.assertEqual(ergebnis.kategorie, ("Landschaft", "Landscape"))
         self.assertEqual(ergebnis.tags[0], ("berg", "mountain"))
         self.assertEqual(len(ergebnis.tags), 3)
         self.assertFalse(ergebnis.enthaelt_personen)
@@ -190,7 +190,7 @@ class VerschlagworterTest(unittest.TestCase):
         dienst = _Dienst()
         werk = v.Verschlagworter(client=dienst)
         ergebnis = werk.einzeln(_vorschau())
-        self.assertEqual(ergebnis.kategorie[0], "landschaft")
+        self.assertEqual(ergebnis.kategorie[0], "Landschaft")
         self.assertEqual(len(dienst.anfragen), 1)
 
     def test_verbrauch_wird_mitgezaehlt(self):
@@ -221,7 +221,7 @@ class VerschlagworterTest(unittest.TestCase):
             _Verbrauch(),
         )
         werk = v.Verschlagworter(client=_Dienst(antwort=mit_denkblock))
-        self.assertEqual(werk.einzeln(_vorschau()).kategorie[0], "landschaft")
+        self.assertEqual(werk.einzeln(_vorschau()).kategorie[0], "Landschaft")
 
     def test_antwort_ohne_text_wirft_mit_grund(self):
         leer = _Antwort([], _Verbrauch(), stop_reason="max_tokens")
@@ -602,3 +602,57 @@ class GattungenTest(unittest.TestCase):
         """»foto« stand im ersten echten Lauf in der Antwort."""
         for wort in ("»foto«", "»bild«", "»aufnahme«"):
             self.assertIn(wort, v.SYSTEM)
+
+
+class KategorienTest(unittest.TestCase):
+    """Die feste Kategorienliste.
+
+    Frei gewählt zerfaserte sie: In der Stichprobe vom 30.11.2026 kamen
+    bei dreißig Bildern zehn Kategorien heraus, darunter »Tiere« und
+    »Tierfotografie« nebeneinander.
+    """
+
+    def _antwort(self, kategorie):
+        return json.dumps({
+            "kategorie": kategorie, "gattungen": [],
+            "tags": [{"de": "berg", "en": "mountain"}],
+            "beschreibung_de": "x", "beschreibung_en": "x",
+            "enthaelt_personen": False, "text_im_bild": None,
+        })
+
+    def test_name_wird_uebersetzt(self):
+        """Die englische Form kommt aus der Tabelle, nicht aus der Antwort."""
+        e = v.antwort_auspacken(self._antwort("Tiere"))
+        self.assertEqual(e.kategorie, ("Tiere", "Animals"))
+
+    def test_schreibweise_ist_egal(self):
+        e = v.antwort_auspacken(self._antwort("tiere"))
+        self.assertEqual(e.kategorie, ("Tiere", "Animals"))
+
+    def test_das_schema_laesst_nur_die_liste_zu(self):
+        self.assertEqual(v.SCHEMA["properties"]["kategorie"]["type"], "string")
+        self.assertEqual(
+            sorted(v.SCHEMA["properties"]["kategorie"]["enum"]), sorted(v.KATEGORIEN)
+        )
+
+    def test_alte_antwort_mit_objekt_geht_noch(self):
+        """Ein Stapel, der vor der Umstellung eingereicht wurde.
+
+        Er ist bezahlt; die Antwort wegzuwerfen hieße, sie noch einmal
+        zu bezahlen.
+        """
+        e = v.antwort_auspacken(self._antwort({"de": "Natur", "en": "Nature"}))
+        self.assertEqual(e.kategorie, ("Natur", "Nature"))
+
+    def test_unbekannte_kategorie_bleibt_stehen(self):
+        """Lieber eine fremde Kategorie als ein verworfener Durchgang."""
+        e = v.antwort_auspacken(self._antwort("Unterwasser"))
+        self.assertEqual(e.kategorie, ("Unterwasser", "Unterwasser"))
+
+    def test_ohne_kategorie_wird_geworfen(self):
+        with self.assertRaises(v.VerschlagwortungFehlgeschlagen):
+            v.antwort_auspacken(self._antwort(""))
+
+    def test_die_liste_bleibt_knapp(self):
+        """Das Feine leisten Schlagwörter und Gattungen."""
+        self.assertLessEqual(len(v.KATEGORIEN), 12)

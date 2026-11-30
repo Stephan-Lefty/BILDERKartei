@@ -40,7 +40,7 @@ from .erkennung import Befund
 #: Wird erhöht, wenn sich das Schema so ändert, dass eine ältere Kartei
 #: nicht mehr passt. Wer das tut, schuldet drei Dinge: den Fehler fangen,
 #: einen gangbaren Ausweg nennen und ihn auch wirklich gangbar machen.
-SCHEMA_FASSUNG = 2
+SCHEMA_FASSUNG = 3
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -73,6 +73,30 @@ CREATE TABLE IF NOT EXISTS fundort (
     zuerst_gesehen  TEXT    NOT NULL,
     zuletzt_gesehen TEXT    NOT NULL,
     fehlt_seit      TEXT
+);
+
+-- Weitere Fingerabdrücke desselben Fotos.
+--
+-- Rohdatei und JPEG sind zwei Dateien mit verschiedenem Inhalt, also
+-- verschiedenem Fingerabdruck – und doch dasselbe Foto. Wer beide
+-- behält, hat jedes Motiv zweimal in der Trefferliste und bezahlt es
+-- zweimal; in Stephans Archiv betraf das 1650 von 5405 Bildern.
+--
+-- Zusammengeführt werden sie, indem die zweite Datei ein weiterer
+-- Fundort des ersten Bildes wird. Dann stimmen Suche, Zählung und
+-- Verschlagwortung ohne eine einzige geänderte Abfrage – die Kartei
+-- kennt mehrere Fundorte je Bild längst.
+--
+-- Nur der Fingerabdruck der zweiten Datei hätte dabei keinen Platz
+-- mehr: In »bild« ist er eindeutig, es gibt genau einen je Zeile.
+-- Ohne ihn fände »bild_id_fuer« die Datei beim nächsten Durchlauf
+-- nicht wieder und legte sie erneut als eigenes Bild an. Deshalb
+-- diese Tabelle.
+CREATE TABLE IF NOT EXISTS weiterer_abdruck (
+    groesse   INTEGER NOT NULL,
+    kopf_hash TEXT    NOT NULL,
+    bild_id   INTEGER NOT NULL REFERENCES bild(id) ON DELETE CASCADE,
+    PRIMARY KEY (groesse, kopf_hash)
 );
 
 -- Schlagwörter, immer zweisprachig. haupt_id zeigt auf die Form, unter
@@ -379,12 +403,100 @@ class Kartei:
     # -- Bilder und Fundorte ----------------------------------------------
 
     def bild_id_fuer(self, groesse: int, kopf_hash: str) -> int | None:
-        """Ob dieser Inhalt schon bekannt ist – unabhängig vom Pfad."""
+        """Ob dieser Inhalt schon bekannt ist – unabhängig vom Pfad.
+
+        Gesucht wird in beiden Tabellen: `bild` für den eigenen
+        Fingerabdruck, `weiterer_abdruck` für die zweite Datei eines
+        zusammengeführten Fotos. Ohne den zweiten Blick entstünde eine
+        einmal zusammengeführte Rohdatei beim nächsten Durchlauf
+        wieder als eigenes Bild – und das Zusammenführen wäre eine
+        Arbeit, die sich selbst rückgängig macht.
+        """
         zeile = self.verbindung.execute(
             "SELECT id FROM bild WHERE groesse = ? AND kopf_hash = ?",
             (groesse, kopf_hash),
         ).fetchone()
-        return zeile["id"] if zeile else None
+        if zeile is not None:
+            return int(zeile["id"])
+        zeile = self.verbindung.execute(
+            "SELECT bild_id FROM weiterer_abdruck WHERE groesse = ? AND kopf_hash = ?",
+            (groesse, kopf_hash),
+        ).fetchone()
+        return int(zeile["bild_id"]) if zeile else None
+
+    def zusammenfuehren(self, behalten: int, aufgeben: int) -> bool:
+        """Zwei Einträge zu einem Foto machen.
+
+        Die Dateien von `aufgeben` werden Fundorte von `behalten`, sein
+        Fingerabdruck wandert nach `weiterer_abdruck`, dann fällt der
+        Eintrag weg.
+
+        **Schlagwörter und Kategorie werden übernommen, nicht
+        verworfen** – sie sind bezahlt. Wo beide etwas haben, gewinnt
+        `behalten`; die Schlagwörter des anderen kommen hinzu, weil
+        zwei Beschreibungen desselben Fotos sich eher ergänzen als
+        widersprechen.
+        """
+        if behalten == aufgeben:
+            return False
+        with self.verbindung:
+            abdruck = self.verbindung.execute(
+                "SELECT groesse, kopf_hash FROM bild WHERE id = ?", (aufgeben,)
+            ).fetchone()
+            if abdruck is None:
+                return False
+            self.verbindung.execute(
+                "UPDATE OR IGNORE fundort SET bild_id = ? WHERE bild_id = ?",
+                (behalten, aufgeben),
+            )
+            self.verbindung.execute(
+                "INSERT OR IGNORE INTO bild_tag (bild_id, tag_id) "
+                "SELECT ?, tag_id FROM bild_tag WHERE bild_id = ?",
+                (behalten, aufgeben),
+            )
+            # Nur füllen, was noch leer ist – was am behaltenen Bild
+            # steht, ist die Auskunft, die der Anwender schon gesehen
+            # hat.
+            self.verbindung.execute(
+                """
+                UPDATE bild SET
+                    kategorie_id = COALESCE(kategorie_id,
+                        (SELECT kategorie_id FROM bild WHERE id = :weg)),
+                    beschreibung_de = CASE WHEN beschreibung_de IS NULL
+                        OR beschreibung_de = '' THEN
+                        (SELECT beschreibung_de FROM bild WHERE id = :weg)
+                        ELSE beschreibung_de END,
+                    beschreibung_en = CASE WHEN beschreibung_en IS NULL
+                        OR beschreibung_en = '' THEN
+                        (SELECT beschreibung_en FROM bild WHERE id = :weg)
+                        ELSE beschreibung_en END,
+                    aufnahme_zeit = CASE WHEN aufnahme_zeit IS NULL
+                        OR aufnahme_zeit = '' THEN
+                        (SELECT aufnahme_zeit FROM bild WHERE id = :weg)
+                        ELSE aufnahme_zeit END,
+                    kamera = CASE WHEN kamera IS NULL OR kamera = '' THEN
+                        (SELECT kamera FROM bild WHERE id = :weg)
+                        ELSE kamera END,
+                    verschlagwortet = COALESCE(verschlagwortet,
+                        (SELECT verschlagwortet FROM bild WHERE id = :weg))
+                WHERE id = :bleibt
+                """,
+                {"weg": aufgeben, "bleibt": behalten},
+            )
+            self.verbindung.execute(
+                "INSERT OR IGNORE INTO weiterer_abdruck (groesse, kopf_hash, bild_id) "
+                "VALUES (?, ?, ?)",
+                (abdruck["groesse"], abdruck["kopf_hash"], behalten),
+            )
+            # Die Abdrücke, die am aufgegebenen Bild hingen, mit
+            # umhängen - sonst zerfällt eine Dreiergruppe beim
+            # nächsten Durchlauf wieder.
+            self.verbindung.execute(
+                "UPDATE OR IGNORE weiterer_abdruck SET bild_id = ? WHERE bild_id = ?",
+                (behalten, aufgeben),
+            )
+            self.verbindung.execute("DELETE FROM bild WHERE id = ?", (aufgeben,))
+        return True
 
     def fundort_merken(self, befund: Befund) -> tuple[int, bool]:
         """Einen Fund in die Kartei schreiben.
@@ -850,7 +962,16 @@ class Kartei:
                 ),
             )
             self.verbindung.execute("DELETE FROM bild_tag WHERE bild_id = ?", (bild_id,))
-            self._tags_setzen(bild_id, tags)
+                # Schlagwörter des Modells klein, auch wenn es groß
+            # geliefert hat. Der Systemprompt verlangt Kleinschreibung,
+            # aber verlassen sollte man sich darauf nicht: In der
+            # Stichprobe kamen 28 großgeschriebene zurück, und in der
+            # Liste stand dann »Wald« neben »wiese«. Verglichen wird
+            # ohnehin kleingeschrieben – es ging nur um die Anzeige.
+            #
+            # Von Hand eingetippte Schlagwörter behalten ihre
+            # Schreibweise; die gehen über tag_hinzufuegen.
+            self._tags_setzen(bild_id, [(de.lower(), en.lower()) for de, en in tags])
             # Die Zeit-Schlagwörter wieder dazu: Sie stammen nicht von
             # der Bilderkennung und dürfen von ihr auch nicht überschrieben
             # werden. Ohne das verschwände beim Verschlagworten die
