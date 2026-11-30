@@ -85,3 +85,38 @@ class AuftragTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UmlautvariantenTest(unittest.TestCase):
+    """»gebaeude« und »gebäude« sind dasselbe Wort.
+
+    Hier ist kein Urteil nötig – anders als bei Einzahl und Mehrzahl.
+    """
+
+    def test_ae_wird_gefunden(self):
+        paare = mehrzahl.umlautvarianten({"gebäude": 291, "gebaeude": 1})
+        self.assertEqual(paare, [("gebäude", "gebaeude")])
+
+    def test_die_umlautform_wird_behalten(self):
+        """Auch wenn sie seltener wäre – sie ist die richtige."""
+        behalten, aufgeben = mehrzahl.umlautvarianten({"brücke": 1, "bruecke": 99})[0]
+        self.assertEqual(behalten, "brücke")
+        self.assertEqual(aufgeben, "bruecke")
+
+    def test_ss_und_sz(self):
+        self.assertEqual(
+            mehrzahl.umlautvarianten({"strasse": 1, "straße": 5}),
+            [("straße", "strasse")],
+        )
+
+    def test_mehrteiliges(self):
+        paare = mehrzahl.umlautvarianten(
+            {"verlassenes gebäude": 3, "verlassenes gebaeude": 1}
+        )
+        self.assertEqual(paare, [("verlassenes gebäude", "verlassenes gebaeude")])
+
+    def test_ohne_gegenstueck_kein_paar(self):
+        self.assertEqual(mehrzahl.umlautvarianten({"gebäude": 291}), [])
+
+    def test_woerter_ohne_umlaut_bleiben_unberuehrt(self):
+        self.assertEqual(mehrzahl.umlautvarianten({"wald": 1, "forst": 1}), [])

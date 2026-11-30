@@ -111,3 +111,85 @@ class EinstellungTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SchlagwoerterSchaltenMitTest(unittest.TestCase):
+    """Die Kartei ist zweisprachig – die Anzeige soll es auch sein.
+
+    Stephans Vorgabe vom 30.11.2026: »die Schlagwörter sollen auch
+    mitschalten«. Vorher zeigte die englische Oberfläche weiterhin
+    »Januar« und »schwarzweiß«.
+    """
+
+    def setUp(self):
+        from bilderkartei import datenbank
+        from bilderkartei.erkennung import Befund
+
+        self.vorher = sprache.aktuelle()
+        sprache.setzen("de")
+        self.ordner = tempfile.TemporaryDirectory()
+        self.kartei = datenbank.Kartei.oeffnen(Path(self.ordner.name) / "k.sqlite")
+        self.bild, _ = self.kartei.fundort_merken(
+            Befund(Path("/a/1.jpg"), 1, "h1", "JPEG", "JPG", True, False,
+                   aufnahme_zeit="2026-10-17 11:41:14", kamera="DJI FC7703")
+        )
+        self.kartei.farb_tag_setzen(self.bild, True)
+
+    def tearDown(self):
+        sprache.setzen(self.vorher)
+        self.kartei.schliessen()
+        self.ordner.cleanup()
+
+    def _namen(self):
+        return [de for de, _ in self.kartei.tags_von(self.bild)]
+
+    def test_monat_auf_deutsch(self):
+        self.assertIn("Oktober", self._namen())
+
+    def test_monat_auf_englisch(self):
+        """Und groß geschrieben – die Vergleichsspalte ist es nicht."""
+        sprache.setzen("en")
+        self.assertIn("October", self._namen())
+        self.assertNotIn("Oktober", self._namen())
+
+    def test_farbe_schaltet_mit(self):
+        sprache.setzen("en")
+        self.assertIn("black and white", self._namen())
+
+    def test_kamera_schaltet_mit(self):
+        self.assertIn("Drohnenaufnahme", self._namen())
+        sprache.setzen("en")
+        self.assertIn("drone shot", self._namen())
+
+    def test_das_jahr_bleibt_gleich(self):
+        """Eine Zahl braucht keine Übersetzung."""
+        for kuerzel in ("de", "en"):
+            sprache.setzen(kuerzel)
+            self.assertIn("2026", self._namen())
+
+    def test_die_seitenleiste_schaltet_mit(self):
+        sprache.setzen("en")
+        gruppen = {t: [z["de"] for z in zs] for t, zs in self.kartei.tags_fuer_leiste()}
+        self.assertIn("October", gruppen["Monat"])
+        self.assertIn("black and white", gruppen["Farbe"])
+
+    def test_gesucht_wird_weiter_in_beiden_sprachen(self):
+        """Das war schon so und soll es bleiben.
+
+        Wer in der englischen Oberfläche »oktober« eintippt, findet
+        seine Bilder trotzdem – die Suche sieht beide Spalten an.
+        """
+        sprache.setzen("en")
+        self.assertEqual(len(self.kartei.suchen("oktober")), 1)
+        self.assertEqual(len(self.kartei.suchen("october")), 1)
+
+    def test_von_hand_eingetipptes_steht_in_beiden_spalten(self):
+        """Ohne geratene Übersetzung.
+
+        Ein falsches englisches Schlagwort fiele niemandem auf, der
+        deutsch sucht, und verfälschte die Kartei still.
+        """
+        self.kartei.tag_hinzufuegen(self.bild, "Zugspitze")
+        for kuerzel in ("de", "en"):
+            sprache.setzen(kuerzel)
+            self.assertIn("Zugspitze", self._namen())

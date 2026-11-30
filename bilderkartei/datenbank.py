@@ -40,7 +40,7 @@ from .erkennung import Befund
 #: Wird erhöht, wenn sich das Schema so ändert, dass eine ältere Kartei
 #: nicht mehr passt. Wer das tut, schuldet drei Dinge: den Fehler fangen,
 #: einen gangbaren Ausweg nennen und ihn auch wirklich gangbar machen.
-SCHEMA_FASSUNG = 4
+SCHEMA_FASSUNG = 5
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -116,6 +116,7 @@ CREATE TABLE IF NOT EXISTS tag (
     de       TEXT NOT NULL,
     en       TEXT NOT NULL,
     anzeige  TEXT NOT NULL DEFAULT '',
+    anzeige_en TEXT NOT NULL DEFAULT '',
     haupt_id INTEGER REFERENCES tag(id) ON DELETE SET NULL,
     UNIQUE (de)
 );
@@ -161,6 +162,7 @@ CREATE TABLE IF NOT EXISTS kategorie (
     de       TEXT NOT NULL,
     en       TEXT NOT NULL,
     anzeige  TEXT NOT NULL DEFAULT '',
+    anzeige_en TEXT NOT NULL DEFAULT '',
     haupt_id INTEGER REFERENCES kategorie(id) ON DELETE SET NULL,
     UNIQUE (de)
 );
@@ -307,6 +309,26 @@ UMLAUTE = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss",
                          "í": "i", "ó": "o", "ú": "u", "ñ": "n", "ç": "c"})
 
 
+def anzeigespalte(tabellenname: str = "t") -> str:
+    """Welche Spalte den Namen liefert – je nach eingestellter Sprache.
+
+    Die Vergleichsspalten `de` und `en` sind kleingeschrieben, die
+    Anzeigespalten halten die Schreibweise. Fehlt sie, wird auf die
+    Vergleichsform zurückgefallen: Lieber kleingeschrieben als leer.
+
+    Als SQL-Schnipsel und nicht als Python-Nachbearbeitung, weil
+    danach sortiert und gruppiert wird – zweimal dieselbe Entscheidung
+    an zwei Stellen liefe auseinander.
+    """
+    from . import sprache
+
+    if sprache.ist_englisch():
+        return (
+            f"COALESCE(NULLIF({tabellenname}.anzeige_en, ''), {tabellenname}.en)"
+        )
+    return f"COALESCE(NULLIF({tabellenname}.anzeige, ''), {tabellenname}.de)"
+
+
 def sortierschluessel(wort: str) -> tuple[str, str]:
     """Wonach ein Schlagwort in der Liste einsortiert wird.
 
@@ -392,6 +414,8 @@ class Kartei:
             self._auf_fassung_2()
         if vorhanden < 4:
             self._auf_fassung_4()
+        if vorhanden < 5:
+            self._auf_fassung_5()
         self.verbindung.execute(f"PRAGMA user_version = {SCHEMA_FASSUNG}")
 
     def _auf_fassung_2(self) -> None:
@@ -456,6 +480,43 @@ class Kartei:
                 f"UPDATE bild_tag SET herkunft = 'datei' WHERE tag_id IN "  # noqa: S608
                 f"(SELECT id FROM tag WHERE de IN ({platzhalter}))",
                 list(namen),
+            )
+        self.verbindung.commit()
+
+    def _auf_fassung_5(self) -> None:
+        """Die Spalte `anzeige_en` nachrüsten.
+
+        `anzeige` hielt bisher nur die deutsche Schreibweise. Für eine
+        englische Oberfläche braucht es dieselbe Angabe auf der
+        anderen Seite: Die Vergleichsspalte `en` ist
+        kleingeschrieben, im Englischen werden Monatsnamen aber groß
+        geschrieben – »January«, nicht »january«.
+
+        Übernommen wird zunächst die Vergleichsform; Monate und
+        Kameranamen bekommen danach ihre richtige Schreibweise, weil
+        sie als Tabelle vorliegen.
+        """
+        for tabelle in ("tag", "kategorie"):
+            spalten = {
+                r[1]
+                for r in self.verbindung.execute(f"PRAGMA table_info({tabelle})")
+            }
+            if "anzeige_en" not in spalten:
+                self.verbindung.execute(
+                    f"ALTER TABLE {tabelle} ADD COLUMN "  # noqa: S608
+                    "anzeige_en TEXT NOT NULL DEFAULT ''"
+                )
+            self.verbindung.execute(
+                f"UPDATE {tabelle} SET anzeige_en = en "  # noqa: S608
+                "WHERE anzeige_en = ''"
+            )
+        for _nr, (de, en) in MONATE.items():
+            self.verbindung.execute(
+                "UPDATE tag SET anzeige_en = ? WHERE de = ?", (en, de.casefold())
+            )
+        for de, en in kameranamen.KLARNAMEN.values():
+            self.verbindung.execute(
+                "UPDATE tag SET anzeige_en = ? WHERE de = ?", (en, de.casefold())
             )
         self.verbindung.commit()
 
@@ -797,7 +858,7 @@ class Kartei:
         if not schluessel:
             raise ValueError("Ein Schlagwort ohne deutsche Form gibt es nicht")
         zeile = self.verbindung.execute(
-            f"SELECT id, anzeige FROM {tabelle} WHERE de = ?",  # noqa: S608
+            f"SELECT id, anzeige, anzeige_en FROM {tabelle} WHERE de = ?",  # noqa: S608
             (schluessel,),
         ).fetchone()
         if zeile:
@@ -811,10 +872,20 @@ class Kartei:
                     f"UPDATE {tabelle} SET anzeige = ? WHERE id = ?",  # noqa: S608
                     (de.strip(), int(zeile["id"])),
                 )
+            en_schluessel = en.strip().casefold()
+            if (
+                zeile["anzeige_en"] in ("", en_schluessel)
+                and en.strip() != en_schluessel
+            ):
+                self.verbindung.execute(
+                    f"UPDATE {tabelle} SET anzeige_en = ? WHERE id = ?",  # noqa: S608
+                    (en.strip(), int(zeile["id"])),
+                )
             return int(zeile["id"])
         zeiger = self.verbindung.execute(
-            f"INSERT INTO {tabelle} (de, en, anzeige) VALUES (?, ?, ?)",  # noqa: S608
-            (schluessel, en.strip().casefold(), de.strip()),
+            f"INSERT INTO {tabelle} (de, en, anzeige, anzeige_en) "  # noqa: S608
+            "VALUES (?, ?, ?, ?)",
+            (schluessel, en.strip().casefold(), de.strip(), en.strip()),
         )
         return int(zeiger.lastrowid)
 
@@ -1057,7 +1128,7 @@ class Kartei:
         return [
             r[0]
             for r in self.verbindung.execute(
-                "SELECT COALESCE(NULLIF(t.anzeige, ''), t.de) FROM bild_tag_entfernt e "
+                f"SELECT {anzeigespalte()} FROM bild_tag_entfernt e "  # noqa: S608
                 "JOIN tag t ON t.id = e.tag_id WHERE e.bild_id = ? ORDER BY t.de",
                 (bild_id,),
             )
@@ -1153,7 +1224,7 @@ class Kartei:
         return list(
             self.verbindung.execute(
                 "SELECT DISTINCT b.id, b.dateityp, b.ist_roh, b.beschreibung_de, "
-                "  k.de AS kategorie_de, k.en AS kategorie_en, "
+                f"  {anzeigespalte('k')} AS kategorie_de, k.en AS kategorie_en, "  # noqa: S608
                 "  (SELECT f.pfad FROM fundort f WHERE f.bild_id = b.id "
                 "    ORDER BY f.fehlt_seit IS NOT NULL, f.id LIMIT 1) AS pfad, "
                 "  (SELECT COUNT(*) FROM fundort f WHERE f.bild_id = b.id) AS orte "
@@ -1188,7 +1259,7 @@ class Kartei:
         return list(
             self.verbindung.execute(
                 "SELECT b.id, b.dateityp, b.ist_roh, b.beschreibung_de, "
-                "  k.de AS kategorie_de, k.en AS kategorie_en, "
+                f"  {anzeigespalte('k')} AS kategorie_de, k.en AS kategorie_en, "  # noqa: S608
                 "  (SELECT f.pfad FROM fundort f WHERE f.bild_id = b.id "
                 "    ORDER BY f.fehlt_seit IS NOT NULL, f.id LIMIT 1) AS pfad, "
                 "  (SELECT COUNT(*) FROM fundort f WHERE f.bild_id = b.id) AS orte "
@@ -1233,7 +1304,7 @@ class Kartei:
         return list(
             self.verbindung.execute(
                 "SELECT b.id, b.dateityp, b.ist_roh, b.beschreibung_de, "
-                "  k.de AS kategorie_de, k.en AS kategorie_en, "
+                f"  {anzeigespalte('k')} AS kategorie_de, k.en AS kategorie_en, "  # noqa: S608
                 "  (SELECT f.pfad FROM fundort f WHERE f.bild_id = b.id "
                 "    ORDER BY f.fehlt_seit IS NOT NULL, f.id LIMIT 1) AS pfad, "
                 "  (SELECT COUNT(*) FROM fundort f WHERE f.bild_id = b.id) AS orte "
@@ -1271,7 +1342,7 @@ class Kartei:
         return list(
             self.verbindung.execute(
                 "SELECT b.id, b.dateityp, b.ist_roh, b.beschreibung_de, "
-                "  k.de AS kategorie_de, k.en AS kategorie_en, "
+                f"  {anzeigespalte('k')} AS kategorie_de, k.en AS kategorie_en, "  # noqa: S608
                 "  (SELECT f.pfad FROM fundort f WHERE f.bild_id = b.id "
                 "    ORDER BY f.fehlt_seit IS NOT NULL, f.id LIMIT 1) AS pfad, "
                 "  (SELECT COUNT(*) FROM fundort f WHERE f.bild_id = b.id) AS orte "
@@ -1286,7 +1357,7 @@ class Kartei:
         return [
             (z["de"], z["en"])
             for z in self.verbindung.execute(
-                "SELECT COALESCE(NULLIF(t.anzeige, ''), t.de) AS de, t.en "
+                f"SELECT {anzeigespalte()} AS de, t.en "  # noqa: S608
                 "FROM bild_tag bt JOIN tag t ON t.id = bt.tag_id "
                 "WHERE bt.bild_id = ? ORDER BY t.de",
                 (bild_id,),
@@ -1297,7 +1368,7 @@ class Kartei:
         """Die meistvergebenen Schlagwörter – für die Seitenleiste."""
         return list(
             self.verbindung.execute(
-                "SELECT COALESCE(NULLIF(t.anzeige, ''), t.de) AS de, t.en, "
+                f"SELECT {anzeigespalte()} AS de, t.en, "  # noqa: S608
                 "COUNT(*) AS anzahl FROM bild_tag bt "
                 "JOIN tag t ON t.id = bt.tag_id "
                 "GROUP BY t.id ORDER BY anzahl DESC, t.de LIMIT ?",
@@ -1327,7 +1398,7 @@ class Kartei:
         """
         reihen = list(
             self.verbindung.execute(
-                "SELECT COALESCE(NULLIF(t.anzeige, ''), t.de) AS de, t.en, t.de AS roh, "
+                f"SELECT {anzeigespalte()} AS de, t.en, t.de AS roh, "  # noqa: S608
                 "MAX(bt.herkunft) AS herkunft, COUNT(*) AS anzahl "
                 "FROM bild_tag bt JOIN tag t ON t.id = bt.tag_id GROUP BY t.id"
             )

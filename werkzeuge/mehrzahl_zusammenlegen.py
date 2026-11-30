@@ -90,6 +90,21 @@ def main(argumente: list[str] | None = None) -> int:
                 "WHERE t.haupt_id IS NULL GROUP BY t.id"
             )
         }
+        # Zuerst die Umlaut-Varianten: Sie brauchen kein Urteil, und
+        # ohne sie stünde »gebaeude« weiter neben »gebäude«.
+        umlaute = mehrzahl.umlautvarianten(woerter)
+        if umlaute:
+            print(f"\n{len(umlaute)} Umlaut-Schreibweisen:")
+            for behalten, aufgeben in umlaute:
+                print(f"  {aufgeben} ({woerter[aufgeben]})"
+                      f"  ->  {behalten} ({woerter[behalten]})")
+            if werte.schreiben:
+                getan = sum(
+                    kartei.zusammenlegen("tag", aufgeben, behalten)
+                    for behalten, aufgeben in umlaute
+                )
+                print(f"  {getan} Zuordnungen umgehängt.")
+
         paare = mehrzahl.paare_finden(woerter)
         print(f"\n{len(woerter)} Schlagwörter, {len(paare)} Kandidaten.\n")
         if not paare:

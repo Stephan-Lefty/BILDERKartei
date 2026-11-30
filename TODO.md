@@ -30,16 +30,21 @@ Gruppentitel und die Knöpfe am Einzelbild.
 - die Meldungen in `verschlagwortung.py`, `lokal.py`, `zugang.py`
   und `sicherung.py`
 
-**Und eine Frage, die mehr ist als Fleißarbeit:** Die Schlagwörter
-stehen zweisprachig in der Kartei, die Oberfläche zeigt aber immer
-die deutsche Spalte. Bei englischer Oberfläche müssten »Januar« zu
-»January« und »schwarzweiß« zu »black and white« werden – in der
-Seitenleiste, in der Einzelansicht und in der Suche. Das berührt
-`tags_fuer_leiste`, `tags_von` und `haeufige_tags`, und es ist zu
-entscheiden, ob dann auch die **Suche** beide Spalten gleich
-behandelt (tut sie heute schon) und was ein von Hand eingetipptes
-Schlagwort in der englischen Oberfläche in die deutsche Spalte
-schreibt.
+**Die Schlagwörter schalten seit dem 30.11.2026 mit** – Schema 5 mit
+der Spalte `anzeige_en`, und `anzeigespalte()` wählt sie als
+SQL-Schnipsel aus, damit Sortieren und Gruppieren dieselbe
+Entscheidung benutzen. Gesucht wird weiter in beiden Sprachen.
+
+**Daraus kam ein neuer Befund, der noch offen ist:** 346 englische
+Formen haben mehrere deutsche Schlagwörter, 774 Stück insgesamt. In
+der englischen Seitenleiste steht deshalb »abandoned« zweimal
+untereinander. Die zehn Umlaut-Fälle (`gebaeude` / `gebäude`) sind
+erledigt – die brauchten kein Urteil. Der Rest zerfällt in echte
+Synonyme (`wald`/`forst`, sechs Wörter für `bird feeder`) und
+Begriffe, die nur im Englischen zusammenfallen (`fels`/`stein` →
+`rock`, `ast`/`zweig` → `branch`). Die gehören **nicht**
+zusammengelegt, und das Aufräum-Werkzeug muss den Unterschied
+erkennen.
 
 ## Vorhaben: Das Vokabular teilen
 

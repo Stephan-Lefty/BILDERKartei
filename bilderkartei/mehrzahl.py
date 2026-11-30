@@ -1,4 +1,7 @@
-"""Einzahl und Mehrzahl desselben Wortes finden.
+"""Schreibvarianten desselben Schlagworts finden.
+
+Zwei Arten davon, und sie unterscheiden sich darin, wie sicher sie
+sind.
 
 Stephans Vorgabe vom 30.11.2026: *»Einzahl und Mehrzahl von
 Schlagworten immer zusammenfügen und die Einzahl angeben!«* Wer nach
@@ -129,6 +132,35 @@ PRUEF_SCHEMA = {
     "required": ["paare"],
     "additionalProperties": False,
 }
+
+
+#: Ersatzschreibweisen für Umlaute, wie sie auf Tastaturen ohne sie
+#: entstehen – und gelegentlich beim Modell.
+ERSATZ = (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss"))
+
+
+def umlautvarianten(woerter: dict[str, int]) -> list[tuple[str, str]]:
+    """Paare aus Umlautform und Ersatzschreibweise.
+
+    `(behalten, aufgeben)` – behalten wird die Form **mit** Umlaut:
+    Sie ist die richtige Schreibung, und in Stephans Kartei war sie
+    bei allen zehn Paaren auch die häufigere.
+
+    **Hier ist kein Urteil nötig**, anders als bei Einzahl und
+    Mehrzahl: »gebaeude« und »gebäude« sind dasselbe Wort, da gibt es
+    nichts abzuwägen. Deshalb steht diese Funktion neben
+    `paare_finden` und nicht darin – was sicher ist, soll nicht durch
+    dieselbe Prüfung laufen wie das Unsichere und dabei dessen
+    Unsicherheit erben.
+    """
+    paare = []
+    for wort in woerter:
+        ersetzt = wort
+        for umlaut, ersatz in ERSATZ:
+            ersetzt = ersetzt.replace(umlaut, ersatz)
+        if ersetzt != wort and ersetzt in woerter:
+            paare.append((wort, ersetzt))
+    return sorted(paare, key=lambda p: -(woerter[p[0]] + woerter[p[1]]))
 
 
 def pruefauftrag(paare: list[tuple[str, str]]) -> str:
