@@ -25,6 +25,7 @@ from PySide6.QtCore import QThread, Signal
 
 from .. import erkennung
 from ..datenbank import Kartei
+from ..sprache import _
 
 
 @dataclass
@@ -45,19 +46,23 @@ class Bilanz:
         unlesbar waren, sucht sie später vergeblich in der Kartei.
         """
         if self.abgebrochen:
-            anfang = f"Abgebrochen. {self.gefunden} Bilder angesehen"
+            anfang = _("Abgebrochen. {zahl} Bilder angesehen").format(
+                zahl=self.gefunden
+            )
         elif self.gefunden == 0:
-            return "In diesem Ordner wurden keine Bilder gefunden."
+            return _("In diesem Ordner wurden keine Bilder gefunden.")
         else:
-            anfang = f"{self.gefunden} Bilder angesehen"
+            anfang = _("{zahl} Bilder angesehen").format(zahl=self.gefunden)
 
         teile = [anfang]
         if self.neu:
-            teile.append(f"{self.neu} neu aufgenommen")
+            teile.append(_("{zahl} neu aufgenommen").format(zahl=self.neu))
         if self.wiedergesehen:
-            teile.append(f"{self.wiedergesehen} schon bekannt")
+            teile.append(
+                _("{zahl} schon bekannt").format(zahl=self.wiedergesehen)
+            )
         if self.unlesbar:
-            teile.append(f"{self.unlesbar} nicht lesbar")
+            teile.append(_("{zahl} nicht lesbar").format(zahl=self.unlesbar))
         return ", ".join(teile) + "."
 
 
@@ -220,13 +225,23 @@ class Verschlagwortungsbilanz:
         if self.laeuft_noch:
             return self.stand_text
         if self.gesamt == 0:
-            return "Es war nichts zu verschlagworten."
-        anfang = "Abgebrochen. " if self.abgebrochen else ""
-        teile = [f"{self.fertig} von {self.gesamt} Bildern verschlagwortet"]
+            return _("Es war nichts zu verschlagworten.")
+        anfang = _("Abgebrochen.") + " " if self.abgebrochen else ""
+        teile = [
+            _("{fertig} von {gesamt} Bildern verschlagwortet").format(
+                fertig=self.fertig, gesamt=self.gesamt
+            )
+        ]
         if self.uebersprungen:
-            teile.append(f"{self.uebersprungen} übersprungen")
+            teile.append(
+                _("{zahl} übersprungen").format(zahl=self.uebersprungen)
+            )
         if self.kosten:
-            teile.append(f"Kosten etwa {self.kosten * 100:.0f} Cent")
+            teile.append(
+                _("Kosten etwa {betrag} Cent").format(
+                    betrag=f"{self.kosten * 100:.0f}"
+                )
+            )
         return anfang + ", ".join(teile) + "."
 
 
@@ -400,8 +415,10 @@ class StapelAbholen(QThread):
                 else:
                     laufen = sum(s.verarbeitet for s in noch_unterwegs)
                     bilanz.stand_text = (
-                        f"{len(noch_unterwegs)} Stapel sind noch unterwegs, "
-                        f"zusammen {laufen} Bilder."
+                        _("{stapel} Stapel sind noch unterwegs, zusammen "
+                          "{bilder} Bilder.").format(
+                            stapel=len(noch_unterwegs), bilder=laufen
+                        )
                     )
         except Exception as fehler:  # noqa: BLE001
             self.gescheitert.emit(str(fehler))

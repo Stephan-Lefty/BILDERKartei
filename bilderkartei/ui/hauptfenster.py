@@ -139,20 +139,20 @@ class Hauptfenster(QMainWindow):
 
         self.tat_ordner = QAction(_("Ordner hinzufügen …"), self)
         self.tat_ordner.setToolTip(
-            "Einen Ordner mit Fotos aufnehmen. Die Bilder bleiben, wo sie sind."
+            _("Einen Ordner mit Fotos aufnehmen. Die Bilder bleiben, wo sie sind.")
         )
         self.tat_ordner.triggered.connect(self._ordner_waehlen)
         leiste.addAction(self.tat_ordner)
 
         self.tat_erneut = QAction(_("Erneut durchsehen"), self)
-        self.tat_erneut.setToolTip("Bekannte Ordner nach neuen Bildern absuchen")
+        self.tat_erneut.setToolTip(_("Bekannte Ordner nach neuen Bildern absuchen"))
         self.tat_erneut.triggered.connect(self._alle_ordner_lesen)
         leiste.addAction(self.tat_erneut)
 
         self.tat_beschriften = QAction(_("Verschlagworten …"), self)
         self.tat_beschriften.setToolTip(
-            "Noch nicht beschriebene Bilder von der Bilderkennung ansehen lassen. "
-            "Was das kostet, wird vorher angezeigt."
+            _("Noch nicht beschriebene Bilder von der Bilderkennung "
+              "ansehen lassen. Was das kostet, wird vorher angezeigt.")
         )
         self.tat_beschriften.triggered.connect(self._verschlagworten)
         leiste.addAction(self.tat_beschriften)
@@ -169,8 +169,9 @@ class Hauptfenster(QMainWindow):
 
         self.tat_aufraeumen = QAction(_("Schlagwörter aufräumen …"), self)
         self.tat_aufraeumen.setToolTip(
-            "Begriffe finden, die dasselbe meinen – »berg« und »gebirge«. "
-            "Kostet fast nichts, weil keine Bilder geschickt werden."
+            _("Begriffe finden, die dasselbe meinen – »berg« und "
+              "»gebirge«. Kostet fast nichts, weil keine Bilder "
+              "geschickt werden.")
         )
         self.tat_aufraeumen.triggered.connect(self._aufraeumen)
         leiste.addAction(self.tat_aufraeumen)
@@ -255,8 +256,9 @@ class Hauptfenster(QMainWindow):
         lage.addWidget(self.schlagwortliste)
 
         hinweis = Fliesstext(
-            "Anklicken zum Suchen. Mehrere mit Strg – dann werden nur "
-            "Bilder gezeigt, die alle tragen, etwa »oktober« und »2026«.",
+            _("Anklicken zum Suchen. Mehrere mit Strg – dann werden nur "
+              "Bilder gezeigt, die alle tragen, etwa »oktober« und "
+              "»2026«."),
             leise=True,
         )
         lage.addWidget(hinweis)
@@ -271,12 +273,12 @@ class Hauptfenster(QMainWindow):
         suchzeile = QHBoxLayout()
         self.suchfeld = Eingabefeld()
         self.suchfeld.setPlaceholderText(
-            "Wonach suchen Sie? Mehreres mit Komma: oktober, 2026"
+            _("Wonach suchen Sie? Mehreres mit Komma: oktober, 2026")
         )
         self.suchfeld.returnPressed.connect(self._suchen)
         self.suchfeld.textChanged.connect(self._suche_geplant)
         suchzeile.addWidget(self.suchfeld, 1)
-        knopf = QPushButton("Suchen")
+        knopf = QPushButton(_("Suchen"))
         knopf.setObjectName("Haupt")
         knopf.clicked.connect(self._suchen)
         suchzeile.addWidget(knopf)
@@ -367,7 +369,7 @@ class Hauptfenster(QMainWindow):
         zeile_tag.addWidget(self.tagfeld, 1)
         self.knopf_tag_plus = QPushButton(_("Hinzufügen"))
         self.knopf_tag_plus.setToolTip(
-            "Das eingetippte Schlagwort an dieses Bild hängen"
+            _("Das eingetippte Schlagwort an dieses Bild hängen")
         )
         self.knopf_tag_plus.clicked.connect(self._tag_hinzufuegen)
         self.knopf_tag_plus.setEnabled(False)
@@ -376,8 +378,8 @@ class Hauptfenster(QMainWindow):
 
         self.knopf_tag_minus = QPushButton(_("Ausgewählte entfernen"))
         self.knopf_tag_minus.setToolTip(
-            "Nimmt die Schlagwörter nur von diesem Bild weg – "
-            "an allen anderen bleiben sie stehen"
+            _("Nimmt die Schlagwörter nur von diesem Bild weg – an "
+              "allen anderen bleiben sie stehen")
         )
         self.knopf_tag_minus.clicked.connect(self._tag_entfernen)
         self.knopf_tag_minus.setEnabled(False)
@@ -389,7 +391,7 @@ class Hauptfenster(QMainWindow):
         # es sagt auch weniger: Wer »In darktable öffnen« liest, weiß,
         # was gleich passiert.
         self.knopf_gross = QPushButton(_("Groß ansehen"))
-        self.knopf_gross.setToolTip("Das Bild in einem eigenen Fenster ansehen")
+        self.knopf_gross.setToolTip(_("Das Bild in einem eigenen Fenster ansehen"))
         self.knopf_gross.clicked.connect(self._gross_ansehen)
         self.knopf_gross.setEnabled(False)
         lage.addWidget(self.knopf_gross)
@@ -400,7 +402,7 @@ class Hauptfenster(QMainWindow):
         self.knopf_oeffnen.setEnabled(False)
         lage.addWidget(self.knopf_oeffnen)
 
-        self.knopf_ordner = QPushButton("Ordner anzeigen")
+        self.knopf_ordner = QPushButton(_("Ordner anzeigen"))
         self.knopf_ordner.clicked.connect(self._ordner_anzeigen)
         self.knopf_ordner.setEnabled(False)
         lage.addWidget(self.knopf_ordner)
@@ -423,12 +425,12 @@ class Hauptfenster(QMainWindow):
         if programm is None:
             self.knopf_oeffnen.setText("Bildbearbeitung wählen …")
             self.knopf_oeffnen.setToolTip(
-                "Es ist noch kein Programm eingerichtet, mit dem Bilder geöffnet werden."
+                _("Es ist noch kein Programm eingerichtet, mit dem Bilder geöffnet werden.")
             )
         else:
-            self.knopf_oeffnen.setText(f"In {programm.name} öffnen")
+            self.knopf_oeffnen.setText(_("In {name} öffnen").format(name=programm.name))
             self.knopf_oeffnen.setToolTip(
-                f"Öffnet die Originaldatei in {programm.name}."
+                _("Öffnet die Originaldatei in {name}.").format(name=programm.name)
             )
 
     def _stil_setzen(self) -> None:
@@ -460,8 +462,10 @@ class Hauptfenster(QMainWindow):
             if vorschlag.programm is not None:
                 self.wahl = vorschlag
                 self.statusBar().showMessage(
-                    f"Bilder werden in {vorschlag.programm.name} geöffnet. "
-                    "Änderbar über »Bildbearbeitung wählen«.",
+                    _("Bilder werden in {name} geöffnet. Änderbar über "
+                      "»Bildbearbeitung wählen«.").format(
+                        name=vorschlag.programm.name
+                    ),
                     8000,
                 )
         self._oeffnen_knopf_beschriften()
@@ -482,24 +486,24 @@ class Hauptfenster(QMainWindow):
             if not weg.geprueft:
                 text += "\n\n(Dieser Befehl wurde auf diesem System nicht erprobt.)"
         else:
-            text += "Bitte installieren Sie exiftool über Ihre Paketverwaltung."
-        QMessageBox.information(self, "Ein Zusatzprogramm fehlt", text)
+            text += _("Bitte installieren Sie exiftool über Ihre Paketverwaltung.")
+        QMessageBox.information(self, _("Ein Zusatzprogramm fehlt"), text)
 
     def _zahlen_anzeigen(self) -> None:
         z = self.kartei.zahlen()
         if z.bilder == 0:
             self.statusBar().showMessage(
-                "Noch keine Bilder in der Kartei. Fangen Sie mit »Ordner hinzufügen« an."
+                _("Noch keine Bilder in der Kartei. Fangen Sie mit »Ordner hinzufügen« an.")
             )
             return
-        teile = [f"{z.bilder} Bilder"]
+        teile = [_("{zahl} Bilder").format(zahl=z.bilder)]
         if z.fundorte > z.bilder:
-            teile.append(f"an {z.fundorte} Stellen")
-        teile.append(f"{z.verschlagwortet} verschlagwortet")
+            teile.append(_("an {zahl} Stellen").format(zahl=z.fundorte))
+        teile.append(_("{zahl} verschlagwortet").format(zahl=z.verschlagwortet))
         if z.offen:
-            teile.append(f"{z.offen} offen")
+            teile.append(_("{zahl} offen").format(zahl=z.offen))
         if z.fehlend:
-            teile.append(f"{z.fehlend} nicht auffindbar")
+            teile.append(_("{zahl} nicht auffindbar").format(zahl=z.fehlend))
         self.statusBar().showMessage(" · ".join(teile))
 
     def _ordner_laden(self) -> None:
@@ -523,11 +527,11 @@ class Hauptfenster(QMainWindow):
             eintrag.setData(Qt.UserRole, zeile["pfad"])
             tipp = [str(pfad), f"{zeile['dateien']} Dateien"]
             if zeile["beschrieben"]:
-                tipp.append(f"{zeile['beschrieben']} verschlagwortet")
+                tipp.append(_("{zahl} verschlagwortet").format(zahl=zeile["beschrieben"]))
             if offen:
-                tipp.append(f"{offen} noch offen")
+                tipp.append(_("{zahl} noch offen").format(zahl=offen))
             if zeile["fehlend"]:
-                tipp.append(f"{zeile['fehlend']} nicht auffindbar")
+                tipp.append(_("{zahl} nicht auffindbar").format(zahl=zeile["fehlend"]))
             eintrag.setToolTip("\n".join(tipp))
             self.ordnerliste.addItem(eintrag)
 
@@ -579,7 +583,7 @@ class Hauptfenster(QMainWindow):
             for zeile in zeilen:
                 eintrag = QListWidgetItem(f"{zeile['de']}  ({zeile['anzahl']})")
                 eintrag.setData(Qt.UserRole, zeile["de"])
-                eintrag.setToolTip(f"englisch: {zeile['en']}")
+                eintrag.setToolTip(_("englisch: {wort}").format(wort=zeile["en"]))
                 eintrag.setSelected(zeile["de"] in vorher)
                 self.schlagwortliste.addItem(eintrag)
         self.schlagwortliste.blockSignals(False)
@@ -589,7 +593,7 @@ class Hauptfenster(QMainWindow):
     @Slot()
     def _ordner_waehlen(self) -> None:
         ordner = QFileDialog.getExistingDirectory(
-            self, "Welchen Ordner mit Fotos möchten Sie aufnehmen?", str(Path.home())
+            self, _("Welchen Ordner mit Fotos möchten Sie aufnehmen?"), str(Path.home())
         )
         if ordner:
             self._ordner_lesen(Path(ordner))
@@ -600,7 +604,7 @@ class Hauptfenster(QMainWindow):
         if not bekannte:
             QMessageBox.information(
                 self,
-                "Noch kein Ordner",
+                _("Noch kein Ordner"),
                 "Es wurde noch kein Ordner aufgenommen. "
                 "Bitte zuerst »Ordner hinzufügen« benutzen.",
             )
@@ -611,7 +615,9 @@ class Hauptfenster(QMainWindow):
         if self.leser is not None and self.leser.isRunning():
             return
         self._arbeit_anzeigen(True)
-        self.statusBar().showMessage(f"{ordner} wird durchgesehen …")
+        self.statusBar().showMessage(
+            _("{name} wird durchgesehen …").format(name=ordner)
+        )
         self.leser = OrdnerLesen(ordner, self.kartei_datei, parent=self)
         # Methoden, keine Lambdas: Qt kann einem Lambda keinen Faden
         # zuordnen und ruft es im Arbeitsfaden auf.
@@ -634,12 +640,12 @@ class Hauptfenster(QMainWindow):
             if faden is not None and faden.isRunning():
                 faden.abbrechen()
                 self.statusBar().showMessage(
-                    "Wird angehalten. Bereits verschlagwortete Bilder bleiben erhalten."
+                    _("Wird angehalten. Bereits verschlagwortete Bilder bleiben erhalten.")
                 )
 
     @Slot(int, int, str)
     def _lesefortschritt(self, gefunden: int, neu: int, name: str) -> None:
-        self.statusBar().showMessage(f"{gefunden} Bilder angesehen, {neu} neu · {name}")
+        self.statusBar().showMessage(_("{gefunden} Bilder angesehen, {neu} neu · {name}").format(gefunden=gefunden, neu=neu, name=name))
 
     @Slot(object)
     def _lesen_fertig(self, bilanz: Bilanz) -> None:
@@ -655,8 +661,9 @@ class Hauptfenster(QMainWindow):
         self._arbeit_anzeigen(False)
         QMessageBox.warning(
             self,
-            "Der Durchlauf wurde abgebrochen",
-            f"Beim Durchsehen des Ordners ist etwas schiefgegangen:\n\n{grund}",
+            _("Der Durchlauf wurde abgebrochen"),
+            _("Beim Durchsehen des Ordners ist etwas schiefgegangen:")
+            + f"\n\n{grund}",
         )
         self._zahlen_anzeigen()
 
@@ -692,7 +699,7 @@ class Hauptfenster(QMainWindow):
         self.bilderliste.clear()
         for zeile in treffer:
             pfad = zeile["pfad"]
-            eintrag = QListWidgetItem(Path(pfad).name if pfad else "(nicht auffindbar)")
+            eintrag = QListWidgetItem(Path(pfad).name if pfad else _("(nicht auffindbar)"))
             eintrag.setData(BILD_ID, zeile["id"])
             eintrag.setData(PFAD, pfad)
             eintrag.setData(IST_ROH, bool(zeile["ist_roh"]))
@@ -706,23 +713,27 @@ class Hauptfenster(QMainWindow):
         if len(teile) > 1:
             gezeigt = " + ".join(f"»{w}«" for w in teile)
             self.trefferzeile.setText(
-                f"{anzahl} Bilder mit {gezeigt}"
+                _("{anzahl} Bilder mit {gezeigt}").format(
+                anzahl=anzahl, gezeigt=gezeigt
+            )
                 if anzahl
-                else f"Kein Bild trägt {gezeigt} zugleich."
+                else _("Kein Bild trägt {gezeigt} zugleich.").format(
+                    gezeigt=gezeigt
+                )
             )
             QTimer.singleShot(0, self._sichtbares_nachladen)
             return
         if wort and anzahl == 0:
             self.trefferzeile.setText(
-                f"Zu »{wort}« wurde nichts gefunden. "
-                "Vielleicht ist der Ordner noch nicht verschlagwortet?"
+                _("Zu »{wort}« wurde nichts gefunden. Vielleicht ist der "
+                  "Ordner noch nicht verschlagwortet?").format(wort=wort)
             )
         elif anzahl >= TREFFER_GRENZE:
             self.trefferzeile.setText(
-                f"Die ersten {anzahl} Bilder. Suchen Sie genauer, um weniger zu sehen."
+                _("Die ersten {anzahl} Bilder. Suchen Sie genauer, um weniger zu sehen.").format(anzahl=anzahl)
             )
         elif wort:
-            self.trefferzeile.setText(f"{anzahl} Bilder zu »{wort}«")
+            self.trefferzeile.setText(_("{anzahl} Bilder zu »{wort}«").format(anzahl=anzahl, wort=wort))
         elif getattr(self, "_gewaehlte_tags", None):
             self.trefferzeile.setText(
                 f"{anzahl} Bilder mit " + " + ".join(
@@ -731,9 +742,13 @@ class Hauptfenster(QMainWindow):
             )
         elif self._gewaehlter_ordner:
             name = Path(self._gewaehlter_ordner).name
-            self.trefferzeile.setText(f"{anzahl} Bilder aus »{name}«")
+            self.trefferzeile.setText(
+                _("{anzahl} Bilder aus »{ordner}«").format(
+                    anzahl=anzahl, ordner=name
+                )
+            )
         else:
-            self.trefferzeile.setText(f"{anzahl} Bilder")
+            self.trefferzeile.setText(_("{anzahl} Bilder").format(anzahl=anzahl))
         QTimer.singleShot(0, self._sichtbares_nachladen)
 
     @Slot()
@@ -825,8 +840,8 @@ class Hauptfenster(QMainWindow):
         # erneuten Verschlagwortung ausbleibt.
         weg = self.kartei.entfernte_tags(bild_id)
         self.tag_hinweis.setText(
-            "Von Hand entfernt: " + ", ".join(weg) + " – kommt bei einem "
-            "neuen Durchlauf nicht zurück."
+            _("Von Hand entfernt: {woerter} – kommt bei einem neuen "
+              "Durchlauf nicht zurück.").format(woerter=", ".join(weg))
             if weg
             else ""
         )
@@ -854,14 +869,14 @@ class Hauptfenster(QMainWindow):
         self._schlagwoerter_laden()
         if dazu:
             self.statusBar().showMessage(
-                f"{dazu} Schlagwort hinzugefügt."
+                _("{zahl} Schlagwort hinzugefügt.").format(zahl=dazu)
                 if dazu == 1
-                else f"{dazu} Schlagwörter hinzugefügt.",
+                else _("{zahl} Schlagwörter hinzugefügt.").format(zahl=dazu),
                 4000,
             )
         else:
             self.statusBar().showMessage(
-                "Das Bild trug das schon.", 4000
+                _("Das Bild trug das schon."), 4000
             )
 
     @Slot()
@@ -877,9 +892,9 @@ class Hauptfenster(QMainWindow):
         self._schlagwoerter_laden()
         if weg:
             self.statusBar().showMessage(
-                f"{weg} Schlagwort von diesem Bild entfernt."
+                _("{zahl} Schlagwort von diesem Bild entfernt.").format(zahl=weg)
                 if weg == 1
-                else f"{weg} Schlagwörter von diesem Bild entfernt.",
+                else _("{zahl} Schlagwörter von diesem Bild entfernt.").format(zahl=weg),
                 4000,
             )
 
@@ -903,13 +918,13 @@ class Hauptfenster(QMainWindow):
         self.knopf_ordner.setEnabled(vorhanden)
         self.knopf_gross.setEnabled(vorhanden)
 
-        self.dateiname.setText(Path(pfad).name if pfad else "(nicht auffindbar)")
+        self.dateiname.setText(Path(pfad).name if pfad else _("(nicht auffindbar)"))
         orte = self.kartei.pfade_von(bild_id)
         angaben = [str(Path(pfad).parent) if pfad else ""]
         if len(orte) > 1:
-            angaben.append(f"Dieses Bild liegt an {len(orte)} Stellen.")
+            angaben.append(_("Dieses Bild liegt an {zahl} Stellen.").format(zahl=len(orte)))
         if not vorhanden and pfad:
-            angaben.append("Die Datei ist zurzeit nicht erreichbar.")
+            angaben.append(_("Die Datei ist zurzeit nicht erreichbar."))
         self.bildangaben.setText("\n".join(t for t in angaben if t))
 
         self._tagliste_fuellen(bild_id)
@@ -985,10 +1000,13 @@ class Hauptfenster(QMainWindow):
         try:
             bildbearbeitung.oeffnen(programm, Path(pfad))
         except bildbearbeitung.NichtGestartet as fehler:
-            QMessageBox.warning(self, "Öffnen nicht möglich", str(fehler))
+            QMessageBox.warning(self, _("Öffnen nicht möglich"), str(fehler))
         else:
             self.statusBar().showMessage(
-                f"{Path(pfad).name} wird in {programm.name} geöffnet.", 5000
+                _("{name} wird in {programm} geöffnet.").format(
+                    name=Path(pfad).name, programm=programm.name
+                ),
+                5000,
             )
 
     @Slot()
@@ -1016,7 +1034,10 @@ class Hauptfenster(QMainWindow):
         if SchluesselDialog(self).exec():
             zugang.in_umgebung_legen()
             self.statusBar().showMessage(
-                f"Der Zugangsschlüssel ist {zugang.woher()}.", 8000
+                _("Der Zugangsschlüssel ist {zustand}.").format(
+                    zustand=zugang.woher()
+                ),
+                8000,
             )
             return True
         return zugang.vorhanden()
@@ -1029,8 +1050,10 @@ class Hauptfenster(QMainWindow):
         if dialog.exec():
             self.wahl = dialog.ergebnis()
             bildbearbeitung.speichern(self.wahl)
-            name = self.wahl.programm.name if self.wahl.programm else "keinem Programm"
-            self.statusBar().showMessage(f"Bilder werden in {name} geöffnet.", 5000)
+            name = self.wahl.programm.name if self.wahl.programm else _("keinem Programm")
+            self.statusBar().showMessage(
+                _("Bilder werden in {name} geöffnet.").format(name=name), 5000
+            )
             self._oeffnen_knopf_beschriften()
 
     # -- Verschlagworten ---------------------------------------------------
@@ -1046,8 +1069,8 @@ class Hauptfenster(QMainWindow):
         if not offene:
             QMessageBox.information(
                 self,
-                "Nichts zu tun",
-                "Alle erreichbaren Bilder sind bereits verschlagwortet.",
+                _("Nichts zu tun"),
+                _("Alle erreichbaren Bilder sind bereits verschlagwortet."),
             )
             return
 
@@ -1065,7 +1088,7 @@ class Hauptfenster(QMainWindow):
             return
         kann, grund = dienst.bereit(self.dienstwahl)
         if not kann:
-            QMessageBox.warning(self, "Noch nicht bereit", grund)
+            QMessageBox.warning(self, _("Noch nicht bereit"), grund)
             return
 
         if self.dienstwahl.ist_lokal:
@@ -1074,7 +1097,9 @@ class Hauptfenster(QMainWindow):
             # Preisvorteil.
             self._arbeit_anzeigen(True)
             self.statusBar().showMessage(
-                f"{len(offene)} Bilder werden lokal beschrieben – das dauert."
+                _("{zahl} Bilder werden lokal beschrieben – das dauert.").format(
+                zahl=len(offene)
+            )
             )
             self.beschrifter = Verschlagworten(
                 self.kartei_datei, dienst.werk(self.dienstwahl), parent=self
@@ -1097,27 +1122,37 @@ class Hauptfenster(QMainWindow):
         wie_viele_stapel = -(-len(offene) // verschlagwortung.STAPEL_GROESSE)
 
         frage = QMessageBox(self)
-        frage.setWindowTitle("Bilder verschlagworten")
+        frage.setWindowTitle(_("Bilder verschlagworten"))
         frage.setIcon(QMessageBox.Question)
         frage.setText(schaetzung.als_satz())
         frage.setInformativeText(
-            "Die Bilder werden dafür verkleinert an die Bilderkennung "
-            "geschickt. Ihre Originaldateien werden dabei nicht verändert.\n\n"
-            f"Günstiger geht es als Stapel: {im_stapel.als_satz()} "
+            _("Die Bilder werden dafür verkleinert an die Bilderkennung "
+              "geschickt. Ihre Originaldateien werden dabei nicht "
+              "verändert.")
+            + "\n\n"
+            + _("Günstiger geht es als Stapel: {satz}").format(
+                satz=im_stapel.als_satz()
+            )
+            + " "
             + (
-                f"Das wird in {wie_viele_stapel} Stapeln aufgegeben. "
+                _("Das wird in {zahl} Stapeln aufgegeben.").format(
+                    zahl=wie_viele_stapel
+                )
+                + " "
                 if wie_viele_stapel > 1
                 else ""
             )
-            + "Dafür dauert es – meist unter einer Stunde, zugesichert "
-            "sind 24. Sie können das Fenster in der Zwischenzeit "
-            "schließen; beim nächsten Start wird nachgesehen.\n\n"
-            "Der Betrag ist jeweils eine Schätzung. Sie können den Lauf "
-            "anhalten; was bis dahin fertig ist, bleibt erhalten."
+            + _("Dafür dauert es – meist unter einer Stunde, zugesichert "
+                "sind 24. Sie können das Fenster in der Zwischenzeit "
+                "schließen; beim nächsten Start wird nachgesehen.")
+            + "\n\n"
+            + _("Der Betrag ist jeweils eine Schätzung. Sie können den "
+                "Lauf anhalten; was bis dahin fertig ist, bleibt "
+                "erhalten.")
         )
-        sofort = frage.addButton("Jetzt sofort", QMessageBox.AcceptRole)
-        stapel = frage.addButton("Als Stapel, halber Preis", QMessageBox.AcceptRole)
-        frage.addButton("Abbrechen", QMessageBox.RejectRole)
+        sofort = frage.addButton(_("Jetzt sofort"), QMessageBox.AcceptRole)
+        stapel = frage.addButton(_("Als Stapel, halber Preis"), QMessageBox.AcceptRole)
+        frage.addButton(_("Abbrechen"), QMessageBox.RejectRole)
         frage.exec()
         gewaehlt = frage.clickedButton()
         if gewaehlt not in (sofort, stapel):
@@ -1127,10 +1162,10 @@ class Hauptfenster(QMainWindow):
             try:
                 werk = dienst.stapelwerk(self.dienstwahl)
             except verschlagwortung.VerschlagwortungFehlgeschlagen as fehler:
-                QMessageBox.warning(self, "Verschlagworten nicht möglich", str(fehler))
+                QMessageBox.warning(self, _("Verschlagworten nicht möglich"), str(fehler))
                 return
             self._arbeit_anzeigen(True)
-            self.statusBar().showMessage("Die Bilder werden vorbereitet …")
+            self.statusBar().showMessage(_("Die Bilder werden vorbereitet …"))
             self.beschrifter = StapelEinreichen(self.kartei_datei, werk, parent=self)
             self.beschrifter.fortschritt.connect(self._beschriftfortschritt)
             self.beschrifter.fertig.connect(self._stapel_eingereicht)
@@ -1141,7 +1176,7 @@ class Hauptfenster(QMainWindow):
         try:
             werk = dienst.werk(self.dienstwahl)
         except verschlagwortung.VerschlagwortungFehlgeschlagen as fehler:
-            QMessageBox.warning(self, "Verschlagworten nicht möglich", str(fehler))
+            QMessageBox.warning(self, _("Verschlagworten nicht möglich"), str(fehler))
             return
 
         self._arbeit_anzeigen(True)
@@ -1159,17 +1194,27 @@ class Hauptfenster(QMainWindow):
             self.statusBar().showMessage(bilanz.als_satz(), 10000)
             return
         self.statusBar().showMessage(
-            f"{bilanz.fertig} Bilder sind als Stapel unterwegs.", 15000
+            _("{zahl} Bilder sind als Stapel unterwegs.").format(
+                zahl=bilanz.fertig
+            ),
+            15000,
         )
         anzahl = len(bilanz.stapel)
-        wort = "Stapel" if anzahl == 1 else f"{anzahl} Stapeln"
+        wort = (
+            _("Stapel")
+            if anzahl == 1
+            else _("{zahl} Stapeln").format(zahl=anzahl)
+        )
         QMessageBox.information(
             self,
-            "Unterwegs",
-            f"{bilanz.fertig} Bilder wurden in {wort} aufgegeben.\n\n"
-            "Das dauert meist unter einer Stunde. Sie können das Fenster "
-            "schließen – beim nächsten Start wird nachgesehen, und über "
-            "»Nach dem Stapel sehen« jederzeit von Hand.",
+            _("Unterwegs"),
+            _("{zahl} Bilder wurden in {teil} aufgegeben.").format(
+                zahl=bilanz.fertig, teil=wort
+            )
+            + "\n\n"
+            + _("Das dauert meist unter einer Stunde. Sie können das Fenster "
+                "schließen – beim nächsten Start wird nachgesehen, und über "
+                "»Nach dem Stapel sehen« jederzeit von Hand."),
         )
         self._stapel_knopf_pruefen()
 
@@ -1180,13 +1225,15 @@ class Hauptfenster(QMainWindow):
         if offen:
             bilder = sum(z["anzahl"] for z in offen)
             self.tat_stapel.setText(
-                "Nach dem Stapel sehen"
+                _("Nach dem Stapel sehen")
                 if len(offen) == 1
-                else f"Nach {len(offen)} Stapeln sehen"
+                else _("Nach {zahl} Stapeln sehen").format(zahl=len(offen))
             )
             self.tat_stapel.setToolTip(
-                f"{bilder} Bilder sind seit "
-                f"{offen[0]['angelegt'][:16].replace('T', ' ')} unterwegs."
+                _("{anzahl} Bilder sind seit {seit} unterwegs.").format(
+                    anzahl=bilder,
+                    seit=offen[0]["angelegt"][:16].replace("T", " "),
+                )
             )
 
     @Slot()
@@ -1200,10 +1247,10 @@ class Hauptfenster(QMainWindow):
         try:
             werk = verschlagwortung.Stapelwerk(modell=offen[0]["modell"])
         except verschlagwortung.VerschlagwortungFehlgeschlagen as fehler:
-            QMessageBox.warning(self, "Nachsehen nicht möglich", str(fehler))
+            QMessageBox.warning(self, _("Nachsehen nicht möglich"), str(fehler))
             return
         self._arbeit_anzeigen(True)
-        self.statusBar().showMessage("Es wird nach dem Stapel gesehen …")
+        self.statusBar().showMessage(_("Es wird nach dem Stapel gesehen …"))
         self.beschrifter = StapelAbholen(
             self.kartei_datei, werk, [z["id"] for z in offen], parent=self
         )
@@ -1229,10 +1276,12 @@ class Hauptfenster(QMainWindow):
             # sähe aus wie ein vollständiger Lauf.
             QMessageBox.information(
                 self,
-                "Einige Bilder wurden übersprungen",
-                f"{bilanz.uebersprungen} Bilder konnten nicht verschlagwortet "
-                "werden. Sie bleiben offen und kommen beim nächsten Lauf "
-                "erneut an die Reihe.\n\n" + "\n".join(bilanz.gruende[:10]),
+                _("Einige Bilder wurden übersprungen"),
+                _("{zahl} Bilder konnten nicht verschlagwortet werden. Sie "
+                  "bleiben offen und kommen beim nächsten Lauf erneut an "
+                  "die Reihe.").format(zahl=bilanz.uebersprungen)
+                + "\n\n"
+                + "\n".join(bilanz.gruende[:10]),
             )
 
     # -- Schlagwörter aufräumen --------------------------------------------
@@ -1246,27 +1295,29 @@ class Hauptfenster(QMainWindow):
 
         kann, grund = dienst_modul.bereit()
         if not kann and not self._schluessel_eingeben_wenn_noetig():
-            QMessageBox.warning(self, "Aufräumen nicht möglich", grund)
+            QMessageBox.warning(self, _("Aufräumen nicht möglich"), grund)
             return
         tags = self.kartei.alle_tags()
         if len(tags) < 5:
             QMessageBox.information(
                 self,
-                "Noch zu wenig",
-                "Zum Aufräumen braucht es ein paar Schlagwörter mehr. "
-                "Verschlagworten Sie zuerst einige Bilder.",
+                _("Noch zu wenig"),
+                _("Zum Aufräumen braucht es ein paar Schlagwörter mehr. "
+                  "Verschlagworten Sie zuerst einige Bilder."),
             )
             return
         try:
             werk = verschlagwortung.Aufraeumer(modell=verschlagwortung.MODELL)
         except verschlagwortung.VerschlagwortungFehlgeschlagen as fehler:
-            QMessageBox.warning(self, "Aufräumen nicht möglich", str(fehler))
+            QMessageBox.warning(self, _("Aufräumen nicht möglich"), str(fehler))
             return
 
         self._haeufigkeit = {z["de"]: z["anzahl"] for z in tags}
         self._arbeit_anzeigen(True)
         self.statusBar().showMessage(
-            f"{len(tags)} Schlagwörter werden durchgesehen …"
+            _("{anzahl} Schlagwörter werden durchgesehen …").format(
+                anzahl=len(tags)
+            )
         )
         self.sucher = Sucher(werk, [z["de"] for z in tags], self)
         self.sucher.fertig.connect(self._vorschlaege_da)
@@ -1281,15 +1332,15 @@ class Hauptfenster(QMainWindow):
         if not gruppen:
             QMessageBox.information(
                 self,
-                "Nichts zusammenzulegen",
-                "Es wurden keine Schlagwörter gefunden, die dasselbe meinen. "
-                "Ihre Liste ist schon aufgeräumt.",
+                _("Nichts zusammenzulegen"),
+                _("Es wurden keine Schlagwörter gefunden, die dasselbe "
+                  "meinen. Ihre Liste ist schon aufgeräumt."),
             )
             return
 
         dialog = Aufraeumdialog(gruppen, self._haeufigkeit, self)
         if not dialog.exec():
-            self.statusBar().showMessage("Nichts verändert.", 5000)
+            self.statusBar().showMessage(_("Nichts verändert."), 5000)
             return
 
         gewaehlt = dialog.gewaehlt()
@@ -1300,8 +1351,10 @@ class Hauptfenster(QMainWindow):
                     "tag", variante, gruppe.hauptform
                 )
         self.statusBar().showMessage(
-            f"{len(gewaehlt)} Zusammenlegungen, {umgehaengt} Zuordnungen "
-            "umgehängt. Die alten Begriffe bleiben auffindbar.",
+            _("{gruppen} Zusammenlegungen, {zuordnungen} Zuordnungen "
+              "umgehängt. Die alten Begriffe bleiben auffindbar.").format(
+                gruppen=len(gewaehlt), zuordnungen=umgehaengt
+            ),
             15000,
         )
         self._schlagwoerter_laden()

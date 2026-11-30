@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import dienst, lokal, verschlagwortung, zugang
+from ..sprache import _
 from ..vorschau import ZIELKANTE
 from .bausteine import ENG, NORMAL, Fliesstext, Ueberschrift, zeichen_breit
 
@@ -46,7 +47,7 @@ class DienstWahl(QDialog):
 
     def __init__(self, bilder: int, wahl: dienst.Wahl | None = None, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Womit verschlagworten?")
+        self.setWindowTitle(_("Womit verschlagworten?"))
         wahl = wahl or dienst.laden()
         self.bilder = bilder
 
@@ -57,9 +58,9 @@ class DienstWahl(QDialog):
 
         lage.addWidget(
             Fliesstext(
-                f"Es sind {bilder} Bilder zu beschreiben. Dafür gibt es "
-                "zwei Wege – beide haben ihren Preis, nur einen davon "
-                "zahlt man mit Geld."
+                _("Es sind {bilder} Bilder zu beschreiben. Dafür gibt es "
+                  "zwei Wege – beide haben ihren Preis, nur einen davon "
+                  "zahlt man mit Geld.").format(bilder=bilder)
             )
         )
 
@@ -67,7 +68,7 @@ class DienstWahl(QDialog):
 
         # -- Claude --------------------------------------------------------
         kasten, innen = _kasten(self)
-        self.claude = QRadioButton("Claude – über das Internet")
+        self.claude = QRadioButton(_("Claude – über das Internet"))
         self.claude.setChecked(not wahl.ist_lokal)
         self.gruppe.addButton(self.claude)
         innen.addWidget(self.claude)
@@ -77,30 +78,32 @@ class DienstWahl(QDialog):
         stapel = verschlagwortung.kosten_schaetzen(bilder, je_bild, stapel=True)
         innen.addWidget(
             Ueberschrift(
-                f"Kostet Geld: {stapel.dollar:.2f} bis {sofort.dollar:.2f} US-Dollar"
+                _("Kostet Geld: {von} bis {bis} US-Dollar").format(
+                    von=f"{stapel.dollar:.2f}", bis=f"{sofort.dollar:.2f}"
+                )
             )
         )
         innen.addWidget(
             Fliesstext(
-                "Einmalig, nicht monatlich: Jedes Bild wird genau "
-                "einmal beschrieben, danach gehören die Schlagwörter "
-                "Ihnen. Suchen und Blättern kosten nie etwas.\n\n"
-                f"Der niedrigere Betrag gilt für die Stapelverarbeitung "
-                "(dauert bis zu einem Tag), der höhere für sofort. Sie "
-                "brauchen einen eigenen Zugangsschlüssel und Guthaben "
-                "bei Anthropic.\n\n"
-                "Die Bilder werden dafür verkleinert an einen Dienst in "
-                "den USA geschickt. Ihre Originaldateien bleiben "
-                "unberührt.\n\n"
-                "Dafür: gute deutsche Schlagwörter, in ein bis zwei "
-                "Stunden durch."
+                _("Einmalig, nicht monatlich: Jedes Bild wird genau "
+                  "einmal beschrieben, danach gehören die Schlagwörter "
+                  "Ihnen. Suchen und Blättern kosten nie etwas.\n\n"
+                  "Der niedrigere Betrag gilt für die Stapelverarbeitung "
+                  "(dauert bis zu einem Tag), der höhere für sofort. Sie "
+                  "brauchen einen eigenen Zugangsschlüssel und Guthaben "
+                  "bei Anthropic.\n\n"
+                  "Die Bilder werden dafür verkleinert an einen Dienst in "
+                  "den USA geschickt. Ihre Originaldateien bleiben "
+                  "unberührt.\n\n"
+                  "Dafür: gute Schlagwörter, in ein bis zwei "
+                  "Stunden durch.")
             )
         )
         if not zugang.vorhanden():
             innen.addWidget(
                 Fliesstext(
-                    "Noch kein Zugangsschlüssel hinterlegt – danach "
-                    "wird gefragt.",
+                    _("Noch kein Zugangsschlüssel hinterlegt – danach "
+                      "wird gefragt."),
                     leise=True,
                 )
             )
@@ -108,11 +111,11 @@ class DienstWahl(QDialog):
 
         # -- Lokal ---------------------------------------------------------
         kasten2, innen2 = _kasten(self)
-        self.lokal = QRadioButton("Lokales Modell – auf Ihrem Rechner")
+        self.lokal = QRadioButton(_("Lokales Modell – auf Ihrem Rechner"))
         self.lokal.setChecked(wahl.ist_lokal)
         self.gruppe.addButton(self.lokal)
         innen2.addWidget(self.lokal)
-        innen2.addWidget(Ueberschrift("Kostet kein Geld"))
+        innen2.addWidget(Ueberschrift(_("Kostet kein Geld")))
         innen2.addWidget(Fliesstext(lokal.HINWEIS))
 
         vorhandene = lokal.modelle()
@@ -134,8 +137,8 @@ class DienstWahl(QDialog):
             self.lokal.setEnabled(False)
             innen2.addWidget(
                 Fliesstext(
-                    "Auf diesem Rechner läuft kein lokales Modell. So "
-                    "richten Sie eines ein:\n\n" + lokal.EINRICHTUNG,
+                    _("Auf diesem Rechner läuft kein lokales Modell. So "
+                      "richten Sie eines ein:") + "\n\n" + lokal.EINRICHTUNG,
                     leise=True,
                 )
             )
@@ -147,8 +150,8 @@ class DienstWahl(QDialog):
         self._folge_zeigen()
 
         knoepfe = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        knoepfe.button(QDialogButtonBox.Ok).setText("Weiter")
-        knoepfe.button(QDialogButtonBox.Cancel).setText("Abbrechen")
+        knoepfe.button(QDialogButtonBox.Ok).setText(_("Weiter"))
+        knoepfe.button(QDialogButtonBox.Cancel).setText(_("Abbrechen"))
         knoepfe.accepted.connect(self.accept)
         knoepfe.rejected.connect(self.reject)
         lage.addWidget(knoepfe)
@@ -159,12 +162,12 @@ class DienstWahl(QDialog):
     def _folge_zeigen(self, _an: bool = False) -> None:
         if self.claude.isChecked():
             self.folge.setText(
-                "Gewählt: Claude. Vor dem Start wird noch einmal genau "
-                "angezeigt, was es kostet."
+                _("Gewählt: Claude. Vor dem Start wird noch einmal genau "
+                  "angezeigt, was es kostet.")
             )
         else:
             self.folge.setText(
-                "Gewählt: lokales Modell. Es entstehen keine Kosten."
+                _("Gewählt: lokales Modell. Es entstehen keine Kosten.")
             )
 
     def ergebnis(self) -> dienst.Wahl:

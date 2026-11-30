@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 
 from .. import vorschau
 from .bausteine import ENG, Fliesstext, zeichen_breit, zeilen_hoch
+from ..sprache import _
 
 #: Kantenlänge der Großansicht. Reicht für jeden üblichen Bildschirm und
 #: ist aus der eingebetteten Vorschau einer Rohdatei zu holen, ohne sie
@@ -59,7 +60,7 @@ class _Lader(QThread):
             return
         bild = QImage.fromData(gross.daten, "JPEG")
         if bild.isNull():
-            self.gescheitert.emit("Das Bild ließ sich nicht darstellen.")
+            self.gescheitert.emit(_("Das Bild ließ sich nicht darstellen."))
             return
         self.fertig.emit(bild)
 
@@ -80,7 +81,7 @@ class Grossansicht(QWidget):
         # sorgt dafür, dass es mitgeschlossen wird, wenn das Hauptfenster
         # geht - ein verwaistes Fenster hält sonst das Programm am Leben.
         super().__init__(parent, Qt.Window)
-        self.setWindowTitle("Bild ansehen")
+        self.setWindowTitle(_("Bild ansehen"))
         self._lader: _Lader | None = None
         self._bild: QPixmap | None = None
         self._bauen()
@@ -106,14 +107,14 @@ class Grossansicht(QWidget):
         lage.addWidget(self.fusszeile)
 
         knoepfe = QHBoxLayout()
-        self.knopf_zurueck = QPushButton("◀  Vorheriges")
+        self.knopf_zurueck = QPushButton(_("◀  Vorheriges"))
         self.knopf_zurueck.clicked.connect(self._zurueck)
         knoepfe.addWidget(self.knopf_zurueck)
-        self.knopf_vor = QPushButton("Nächstes  ▶")
+        self.knopf_vor = QPushButton(_("Nächstes  ▶"))
         self.knopf_vor.clicked.connect(self._vor)
         knoepfe.addWidget(self.knopf_vor)
         knoepfe.addStretch(1)
-        zu = QPushButton("Schließen")
+        zu = QPushButton(_("Schließen"))
         zu.clicked.connect(self.close)
         knoepfe.addWidget(zu)
         lage.addLayout(knoepfe)
@@ -143,9 +144,11 @@ class Grossansicht(QWidget):
 
     def zeigen(self, pfad: Path, ist_roh: bool, beschriftung: str = "") -> None:
         """Ein Bild laden und anzeigen."""
-        self.setWindowTitle(f"{pfad.name} – Bild ansehen")
+        self.setWindowTitle(
+            _("{name} – Bild ansehen").format(name=pfad.name)
+        )
         self.fusszeile.setText(beschriftung or str(pfad))
-        self.anzeige.setText("Wird geladen …")
+        self.anzeige.setText(_("Wird geladen …"))
         self._bild = None
 
         # Einen laufenden Ladevorgang abwarten, bevor der nächste startet:
@@ -163,14 +166,19 @@ class Grossansicht(QWidget):
         self._bild = QPixmap.fromImage(bild)
         self.fusszeile.setText(
             f"{self.fusszeile.text().split(' · ')[0]} · "
-            f"{bild.width()} × {bild.height()} Punkte"
+            + _("{breite} × {hoehe} Punkte").format(
+                breite=bild.width(), hoehe=bild.height()
+            )
         )
         self._einpassen()
 
     @Slot(str)
     def _fehlgeschlagen(self, grund: str) -> None:
         self._bild = None
-        self.anzeige.setText(f"Dieses Bild lässt sich nicht anzeigen.\n\n{grund}")
+        self.anzeige.setText(
+            _("Dieses Bild lässt sich nicht anzeigen.")
+            + f"\n\n{grund}"
+        )
 
     def _einpassen(self) -> None:
         """Das Bild in die Fläche einpassen, ohne es aufzublasen.

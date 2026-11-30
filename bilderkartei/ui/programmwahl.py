@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 
 from .. import bildbearbeitung
 from .bausteine import ENG, NORMAL, Fliesstext, Ueberschrift, zeichen_breit
+from ..sprache import _
 
 
 class _Auswahl(QWidget):
@@ -44,19 +45,19 @@ class _Auswahl(QWidget):
         # geratenen Punktzahl: Ein aufgeklapptes Feld, das »darktab…«
         # zeigt, ist keine Auswahl.
         self.feld.setSizeAdjustPolicy(QComboBox.AdjustToContents)
-        self.feld.addItem("— keines —", None)
+        self.feld.addItem(_("— keines —"), None)
         for programm in gefundene:
             self.feld.addItem(programm.name, programm)
         lage.addWidget(self.feld, 1)
 
-        knopf = QPushButton("Anderes Programm …")
+        knopf = QPushButton(_("Anderes Programm …"))
         knopf.clicked.connect(self._selbst_waehlen)
         lage.addWidget(knopf)
 
     @Slot()
     def _selbst_waehlen(self) -> None:
         pfad, _ = QFileDialog.getOpenFileName(
-            self, "Welches Programm soll die Bilder öffnen?", str(Path.home())
+            self, _("Welches Programm soll die Bilder öffnen?"), str(Path.home())
         )
         if not pfad:
             return
@@ -85,7 +86,7 @@ class ProgrammWahl(QDialog):
 
     def __init__(self, wahl: bildbearbeitung.Wahl, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Bildbearbeitungsprogramm")
+        self.setWindowTitle(_("Bildbearbeitungsprogramm"))
         gefundene = bildbearbeitung.gefundene()
 
         lage = QVBoxLayout(self)
@@ -105,12 +106,12 @@ class ProgrammWahl(QDialog):
                 )
             )
 
-        lage.addWidget(Ueberschrift("Bilder öffnen mit"))
+        lage.addWidget(Ueberschrift(_("Bilder öffnen mit")))
         self.haupt = _Auswahl(gefundene)
         self.haupt.setzen(wahl.programm)
         lage.addWidget(self.haupt)
 
-        self.haken = QCheckBox("Für Rohdateien ein anderes Programm benutzen")
+        self.haken = QCheckBox(_("Für Rohdateien ein anderes Programm benutzen"))
         self.haken.setToolTip(
             "Rohdateien sind die unbearbeiteten Aufnahmen der Kamera "
             "(CR3, NEF, ARW, RAF und ähnliche)."
@@ -132,8 +133,8 @@ class ProgrammWahl(QDialog):
         self._warnung_auffrischen()
 
         knoepfe = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        knoepfe.button(QDialogButtonBox.Ok).setText("Übernehmen")
-        knoepfe.button(QDialogButtonBox.Cancel).setText("Abbrechen")
+        knoepfe.button(QDialogButtonBox.Ok).setText(_("Übernehmen"))
+        knoepfe.button(QDialogButtonBox.Cancel).setText(_("Abbrechen"))
         knoepfe.accepted.connect(self.accept)
         knoepfe.rejected.connect(self.reject)
         lage.addWidget(knoepfe)
@@ -165,7 +166,7 @@ class ProgrammWahl(QDialog):
             )
         else:
             self.warnung.setText(
-                "Die gewählten Programme lassen Ihre Originaldateien unberührt."
+                _("Die gewählten Programme lassen Ihre Originaldateien unberührt.")
             )
 
     def ergebnis(self) -> bildbearbeitung.Wahl:

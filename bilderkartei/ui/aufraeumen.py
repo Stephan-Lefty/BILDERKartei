@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from .bausteine import ENG, NORMAL, Fliesstext, Ueberschrift, zeichen_breit, zeilen_hoch
+from ..sprache import _
 
 
 class Sucher(QThread):
@@ -54,7 +55,7 @@ class Aufraeumdialog(QDialog):
 
     def __init__(self, gruppen, haeufigkeit: dict[str, int], parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Schlagwörter zusammenlegen")
+        self.setWindowTitle(_("Schlagwörter zusammenlegen"))
         self._haken: list[tuple[QCheckBox, object]] = []
 
         lage = QVBoxLayout(self)
@@ -62,13 +63,13 @@ class Aufraeumdialog(QDialog):
         lage.setContentsMargins(rand, rand, rand, rand)
         lage.setSpacing(zeichen_breit(self, ENG))
 
-        lage.addWidget(Ueberschrift(f"{len(gruppen)} Vorschläge"))
+        lage.addWidget(Ueberschrift(_("{zahl} Vorschläge").format(zahl=len(gruppen))))
         lage.addWidget(
             Fliesstext(
-                "Angehakte Begriffe werden zusammengelegt. Die Bilder "
-                "behalten ihre Schlagwörter – sie stehen danach unter der "
-                "Hauptform. Wer nach dem alten Wort sucht, findet sie "
-                "weiterhin.",
+                _("Angehakte Begriffe werden zusammengelegt. Die Bilder "
+                  "behalten ihre Schlagwörter – sie stehen danach unter der "
+                  "Hauptform. Wer nach dem alten Wort sucht, findet sie "
+                  "weiterhin."),
                 leise=True,
             )
         )
@@ -81,7 +82,7 @@ class Aufraeumdialog(QDialog):
             haken = QCheckBox(gruppe.als_satz())
             haken.setChecked(True)
             tipp = [gruppe.grund] if gruppe.grund else []
-            tipp.append(f"betrifft {betroffen} Zuordnungen")
+            tipp.append(_("betrifft {zahl} Zuordnungen").format(zahl=betroffen))
             haken.setToolTip(" · ".join(tipp))
             innen.addWidget(haken)
             self._haken.append((haken, gruppe))
@@ -96,18 +97,18 @@ class Aufraeumdialog(QDialog):
         lage.addWidget(flaeche, 1)
 
         schalter = QHBoxLayout()
-        alle = QPushButton("Alle anhaken")
+        alle = QPushButton(_("Alle anhaken"))
         alle.clicked.connect(self._alle)
         schalter.addWidget(alle)
-        keine = QPushButton("Keine")
+        keine = QPushButton(_("Keine"))
         keine.clicked.connect(self._keine)
         schalter.addWidget(keine)
         schalter.addStretch(1)
         lage.addLayout(schalter)
 
         knoepfe = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        knoepfe.button(QDialogButtonBox.Ok).setText("Zusammenlegen")
-        knoepfe.button(QDialogButtonBox.Cancel).setText("Abbrechen")
+        knoepfe.button(QDialogButtonBox.Ok).setText(_("Zusammenlegen"))
+        knoepfe.button(QDialogButtonBox.Cancel).setText(_("Abbrechen"))
         knoepfe.accepted.connect(self.accept)
         knoepfe.rejected.connect(self.reject)
         lage.addWidget(knoepfe)

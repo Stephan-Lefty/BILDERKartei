@@ -14,37 +14,22 @@ Offene Punkte für BILDERKartei. Erledigtes wandert ins
    seit dem 29.11.
 3. **Das Vokabular exportieren** – siehe unten.
 
-## Vorhaben: Die Oberfläche zu Ende übersetzen
+## Noch nicht übersetzt
 
-Das Fundament steht seit dem 30.11.2026: `bilderkartei/sprache.py`,
-ein Umschalter in der Werkzeugleiste, und `tests/test_sprache.py`
-belegt, dass jede Übersetzung da ist und die Platzhalter
-übereinstimmen. Übersetzt sind Werkzeugleiste, Seitenleiste,
-Gruppentitel und die Knöpfe am Einzelbild.
+Die Oberfläche ist seit dem 30.11.2026 durch – 168 Texte, und
+`tests/test_sprache.py` belegt die Vollständigkeit. Außerhalb der
+Oberfläche stehen weiterhin deutsche Texte:
 
-**Offen sind rund 190 der 235 Texte**, darunter:
-
-- Suchfeld, Suchknopf, Trefferzeile und Statuszeile im Hauptfenster
-- die sechs übrigen Fenster (Verschlagworten, Dienstwahl,
-  Aufräumen, Großansicht, Schlüssel, Programmwahl)
 - die Meldungen in `verschlagwortung.py`, `lokal.py`, `zugang.py`
-  und `sicherung.py`
-
-**Die Schlagwörter schalten seit dem 30.11.2026 mit** – Schema 5 mit
-der Spalte `anzeige_en`, und `anzeigespalte()` wählt sie als
-SQL-Schnipsel aus, damit Sortieren und Gruppieren dieselbe
-Entscheidung benutzen. Gesucht wird weiter in beiden Sprachen.
-
-**Daraus kam ein neuer Befund, der noch offen ist:** 346 englische
-Formen haben mehrere deutsche Schlagwörter, 774 Stück insgesamt. In
-der englischen Seitenleiste steht deshalb »abandoned« zweimal
-untereinander. Die zehn Umlaut-Fälle (`gebaeude` / `gebäude`) sind
-erledigt – die brauchten kein Urteil. Der Rest zerfällt in echte
-Synonyme (`wald`/`forst`, sechs Wörter für `bird feeder`) und
-Begriffe, die nur im Englischen zusammenfallen (`fels`/`stein` →
-`rock`, `ast`/`zweig` → `branch`). Die gehören **nicht**
-zusammengelegt, und das Aufräum-Werkzeug muss den Unterschied
-erkennen.
+  und `sicherung.py` (Ausnahmen, die als Text im Fenster landen)
+- `app.py`: die Meldung, wenn PySide6 fehlt – sie erscheint, bevor
+  die Sprache geladen ist, und müsste die Systemsprache fragen
+- die langen Hinweistexte in `programmwahl.py` und `schluessel.py`
+- der Auftrag an das Bildmodell. Er ist deutsch, und die
+  Schlagwörter entstehen dadurch zuerst auf Deutsch. Ob ein
+  englischsprachiger Anwender einen englischen Auftrag bekommen
+  soll, ist zu entscheiden – dann stünde in seiner Kartei die
+  englische Spalte voran und die deutsche wäre die Übersetzung.
 
 ## Vorhaben: Das Vokabular teilen
 

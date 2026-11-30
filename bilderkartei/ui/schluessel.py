@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from .. import zugang
 from .bausteine import ENG, NORMAL, Eingabefeld, Fliesstext, Ueberschrift, zeichen_breit
+from ..sprache import _
 
 
 class SchluesselDialog(QDialog):
@@ -24,14 +25,14 @@ class SchluesselDialog(QDialog):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Zugang zur Bilderkennung")
+        self.setWindowTitle(_("Zugang zur Bilderkennung"))
 
         lage = QVBoxLayout(self)
         rand = zeichen_breit(self, NORMAL)
         lage.setContentsMargins(rand, rand, rand, rand)
         lage.setSpacing(zeichen_breit(self, ENG))
 
-        lage.addWidget(Ueberschrift("Zugangsschlüssel"))
+        lage.addWidget(Ueberschrift(_("Zugangsschlüssel")))
         lage.addWidget(
             Fliesstext(
                 "Zum Verschlagworten schickt BILDERKartei Ihre Bilder "
@@ -59,16 +60,16 @@ class SchluesselDialog(QDialog):
         self.knoepfe = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel
         )
-        self.knoepfe.button(QDialogButtonBox.Ok).setText("Hinterlegen")
-        self.knoepfe.button(QDialogButtonBox.Cancel).setText("Abbrechen")
+        self.knoepfe.button(QDialogButtonBox.Ok).setText(_("Hinterlegen"))
+        self.knoepfe.button(QDialogButtonBox.Cancel).setText(_("Abbrechen"))
         self.knoepfe.accepted.connect(self.accept)
         self.knoepfe.rejected.connect(self.reject)
         lage.addWidget(self.knoepfe)
 
         if zugang.gespeicherter():
             self.hinweis.setText(
-                "Es ist bereits ein Schlüssel hinterlegt. Ein neuer "
-                "ersetzt ihn."
+                _("Es ist bereits ein Schlüssel hinterlegt. Ein neuer "
+                  "ersetzt ihn.")
             )
         self._pruefen("")
 
@@ -96,13 +97,15 @@ class SchluesselDialog(QDialog):
             return
         if gut:
             self.hinweis.setText(
-                "Sieht nach einem Schlüssel aus. Ob er gilt, zeigt der "
-                "erste Lauf."
+                _("Sieht nach einem Schlüssel aus. Ob er gilt, zeigt der "
+                  "erste Lauf.")
             )
         else:
             self.hinweis.setText(
-                f"Ein Schlüssel beginnt mit »{zugang.VORSILBE}« und ist "
-                "deutlich länger. Bitte vollständig einfügen."
+                _(
+                    "Ein Schlüssel beginnt mit »{anfang}« und ist deutlich "
+                    "länger. Bitte vollständig einfügen."
+                ).format(anfang=zugang.VORSILBE)
             )
 
     def accept(self) -> None:  # noqa: D102

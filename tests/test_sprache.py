@@ -193,3 +193,51 @@ class SchlagwoerterSchaltenMitTest(unittest.TestCase):
         for kuerzel in ("de", "en"):
             sprache.setzen(kuerzel)
             self.assertIn("Zugspitze", self._namen())
+
+
+class VollstaendigkeitTest(unittest.TestCase):
+    """Jeder übersetzte Text muss auch eine Übersetzung haben.
+
+    Das ist die Gegenleistung für die Entscheidung gegen Qt Linguist:
+    Dort meldet `lupdate`, was fehlt. Hier tut es dieser Test – und
+    ohne ihn wäre das Wörterbuch eine Liste, in die man etwas
+    einzutragen vergisst.
+
+    Gelesen wird der Quelltext, nicht der laufende Code: So fällt
+    auch ein Text auf, der nur in einem seltenen Zweig vorkommt.
+    """
+
+    def _texte_unter_uebersetzung(self) -> set[str]:
+        import ast
+
+        gefunden = set()
+        wurzel = Path(__file__).resolve().parent.parent / "bilderkartei"
+        for datei in wurzel.rglob("*.py"):
+            baum = ast.parse(datei.read_text(encoding="utf-8"))
+            for knoten in ast.walk(baum):
+                if (
+                    isinstance(knoten, ast.Call)
+                    and isinstance(knoten.func, ast.Name)
+                    and knoten.func.id == "_"
+                    and knoten.args
+                    and isinstance(knoten.args[0], ast.Constant)
+                    and isinstance(knoten.args[0].value, str)
+                ):
+                    gefunden.add(knoten.args[0].value)
+        return gefunden
+
+    def test_jeder_text_ist_uebersetzt(self):
+        fehlend = sorted(
+            self._texte_unter_uebersetzung() - set(sprache.WOERTERBUCH["en"])
+        )
+        self.assertEqual(
+            fehlend, [], f"{len(fehlend)} Texte ohne englische Fassung"
+        )
+
+    def test_es_sind_ueberhaupt_texte_zu_finden(self):
+        """Wächter über den Test selbst.
+
+        Fände die Suche nichts – weil `_` einmal anders heißt –,
+        wäre der Test oben immer grün und sagte nichts.
+        """
+        self.assertGreater(len(self._texte_unter_uebersetzung()), 100)
