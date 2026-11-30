@@ -169,7 +169,7 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
         "Bild öffnen": "Open picture",
         "Ordner anzeigen": "Show folder",
         "Hinzufügen": "Add",
-        "Schlagwort eintippen …": "Type a keyword …",
+        "Schlagwort …": "Keyword …",
         "Ausgewählte entfernen": "Remove selected",
         "Ausgewähltes entfernen": "Remove selected",
         "Noch nicht verschlagwortet.": "No keywords yet.",

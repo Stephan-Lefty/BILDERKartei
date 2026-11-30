@@ -11,8 +11,11 @@ from PySide6.QtCore import QTimer, Slot
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
+    QFrame,
     QLineEdit,
+    QScrollArea,
     QVBoxLayout,
+    QWidget,
 )
 
 from .. import zugang
@@ -33,20 +36,39 @@ class SchluesselDialog(QDialog):
         lage.setSpacing(zeichen_breit(self, ENG))
 
         lage.addWidget(Ueberschrift(_("Zugangsschlüssel")))
-        lage.addWidget(
+
+        # Der Erklärtext steht in einem Rollbereich.
+        #
+        # Ohne ihn hängt die nötige Höhe an der Schriftgröße, und bei
+        # 24 pt braucht der Text 608 Punkte, wo 570 zugeteilt sind –
+        # die letzten Zeilen fehlen dann, und darin steht, wo man den
+        # Schlüssel herbekommt. Den Text zu kürzen wäre nur die
+        # Vertagung desselben Problems auf die nächste Schriftgröße.
+        rollbereich = QScrollArea()
+        rollbereich.setWidgetResizable(True)
+        rollbereich.setFrameShape(QFrame.NoFrame)
+        inhalt = QWidget()
+        innen = QVBoxLayout(inhalt)
+        innen.setContentsMargins(0, 0, 0, 0)
+        innen.addWidget(
             Fliesstext(
-                "Zum Verschlagworten schickt BILDERKartei Ihre Bilder "
-                "verkleinert an die Bilderkennung von Anthropic. Dafür "
-                "brauchen Sie einen eigenen Zugangsschlüssel.\n\n"
-                "Den bekommen Sie hier – anmelden und Guthaben aufladen:\n\n"
-                "https://platform.claude.com\n\n"
-                "Den Schlüssel selbst erstellen Sie auf dieser Seite:\n\n"
-                "https://platform.claude.com/settings/keys\n\n"
-                "Abgerechnet wird nach Verbrauch von Ihrem Guthaben – "
-                "BILDERKartei zeigt vor jedem Lauf an, womit zu rechnen "
-                "ist."
+                _("Zum Verschlagworten schickt BILDERKartei Ihre Bilder "
+                  "verkleinert an die Bilderkennung von Anthropic. Dafür "
+                  "brauchen Sie einen eigenen Zugangsschlüssel.")
+                + "\n\n"
+                + _("Den bekommen Sie hier – anmelden und Guthaben "
+                    "aufladen:")
+                + "\n\nhttps://platform.claude.com\n\n"
+                + _("Den Schlüssel selbst erstellen Sie auf dieser Seite:")
+                + "\n\nhttps://platform.claude.com/settings/keys\n\n"
+                + _("Abgerechnet wird nach Verbrauch von Ihrem Guthaben – "
+                    "BILDERKartei zeigt vor jedem Lauf an, womit zu rechnen "
+                    "ist.")
             )
         )
+        innen.addStretch(1)
+        rollbereich.setWidget(inhalt)
+        lage.addWidget(rollbereich, 1)
 
         self.feld = Eingabefeld()
         self.feld.setEchoMode(QLineEdit.Password)

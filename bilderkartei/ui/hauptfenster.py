@@ -385,7 +385,12 @@ class Hauptfenster(QMainWindow):
         zeile_tag = QHBoxLayout()
         zeile_tag.setSpacing(zeichen_breit(self, ENG))
         self.tagfeld = Eingabefeld()
-        self.tagfeld.setPlaceholderText(_("Schlagwort eintippen …"))
+        # Kurz, weil die Spalte schmal ist: Bei 9 pt braucht
+        # »Schlagwort eintippen …« 163 Punkte und bekommt 116 – der
+        # Hinweis wäre abgeschnitten und sagte dann weniger als
+        # nichts. Aufgefallen in der CI, nicht hier: Dort sind andere
+        # Schriften installiert, und Textbreiten fallen anders aus.
+        self.tagfeld.setPlaceholderText(_("Schlagwort …"))
         self.tagfeld.setEnabled(False)
         # Eingabe abschicken geht auch mit der Eingabetaste - wer
         # mehrere Schlagwörter hintereinander eintippt, soll nicht
