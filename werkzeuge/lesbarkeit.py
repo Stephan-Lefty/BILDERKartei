@@ -145,13 +145,27 @@ def _bauteil_pruefen(bauteil: QWidget, name: str, groesse: int) -> Befund | None
     elif isinstance(bauteil, QLineEdit):
         inhalt = bauteil.text() or bauteil.placeholderText()
         if inhalt:
-            braucht = metrik.horizontalAdvance(inhalt) + 20
-            # Ein Platzhalter darf abschneiden – er ist ein Beispiel, kein
-            # Inhalt. Gemeldet wird nur, wenn es eng genug für echten Text
-            # wird: unter zwanzig Zeichen Platz.
-            if bauteil.width() < metrik.averageCharWidth() * 20:
+            # Ein Platzhalter darf abschneiden – er ist ein Beispiel,
+            # kein Inhalt. Geprüft wird deshalb etwas anderes: ob das
+            # Feld für **echten** Text reicht, und das heißt mindestens
+            # zwanzig Zeichen.
+            #
+            # Die Meldung nannte früher die Breite des Platzhalters als
+            # »braucht«. Das war eine Zahl, die mit der Prüfung nichts
+            # zu tun hatte, und sie hat genau das angerichtet, was eine
+            # falsche Meldung anrichtet: Sie stand am 30.11.2026 auf
+            # »hat 116 Punkte, braucht 103« – also reichlich Platz –
+            # und wurde trotzdem gemeldet. Ich habe daraufhin den
+            # Platzhalter gekürzt statt das Feld zu verbreitern.
+            braucht = metrik.averageCharWidth() * 20
+            if bauteil.width() < braucht:
                 return Befund(
-                    name, groesse, "Eingabefeld", inhalt, bauteil.width(), braucht
+                    name,
+                    groesse,
+                    "Eingabefeld (zu schmal für Text)",
+                    inhalt,
+                    bauteil.width(),
+                    braucht,
                 )
 
     elif isinstance(bauteil, QLabel) and bauteil.text() and not bauteil.pixmap():

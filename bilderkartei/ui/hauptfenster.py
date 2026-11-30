@@ -391,6 +391,10 @@ class Hauptfenster(QMainWindow):
         # nichts. Aufgefallen in der CI, nicht hier: Dort sind andere
         # Schriften installiert, und Textbreiten fallen anders aus.
         self.tagfeld.setPlaceholderText(_("Schlagwort …"))
+        # Platz für zwanzig Zeichen – darunter wird das Eintippen
+        # eines mehrteiligen Schlagworts zur Rutschpartie. Gerechnet
+        # aus der Schrift, damit es auch bei großer Schrift gilt.
+        self.tagfeld.setMinimumWidth(zeichen_breit(self, 20))
         self.tagfeld.setEnabled(False)
         # Eingabe abschicken geht auch mit der Eingabetaste - wer
         # mehrere Schlagwörter hintereinander eintippt, soll nicht
