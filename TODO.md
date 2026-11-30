@@ -3,16 +3,26 @@
 Offene Punkte für BILDERKartei. Erledigtes wandert ins
 [CHANGELOG.md](CHANGELOG.md), nicht in eine Häkchenliste.
 
-## Als Nächstes dran (Stand 30.11.2026, 09:00)
+## Als Nächstes dran (Stand 30.11.2026, abends)
 
-1. **Den großen Lauf abholen.** Vier Stapel sind unterwegs, 3732
-   Bilder. Nachsehen und abholen mit `werkzeuge/stapellauf.py`. Was
-   eingereicht ist, steht in der Kartei – ein Neustart reicht nichts
-   doppelt ein.
-2. **Die Schlagwörter aufräumen.** Erst danach lohnt es: Vorher gibt
-   es zu wenige, um Dubletten zu erkennen. Das Werkzeug dafür steht
-   seit dem 29.11.
-3. **Das Vokabular exportieren** – siehe unten.
+**Zuerst benutzen, dann bauen.** Stephans Entscheidung nach einem
+Tag, an dem vier Meldungen »fertig« lauteten und es nicht waren.
+Die gravierendsten Fehler hat er beim Benutzen gefunden, nicht ich
+beim Testen – die 144 liegenden Porträts, die falsche Zahl neben
+den Schlagwörtern, die Esel-Suche, das Schlagwort-Chaos.
+
+Offen und unerprobt:
+
+1. **Der lokale Weg über Ollama** ist nie gegen ein laufendes Modell
+   gelaufen, nur gegen Tests mit nachgebauten Antworten.
+2. **Windows und macOS** sind unerprobt, ebenso Rohdaten anderer
+   Hersteller als Sony und DJI.
+3. **64 Actioncam-Bilder liegen in der Datei selbst gedreht**, mit
+   EXIF-Orientation 1. Das Programm kann das nicht wissen; die
+   Beschreibung nennt es. Zu richten wäre es nur in der
+   Bildbearbeitung.
+4. **Neun Bilder behielten beim Vokabularlauf ihre alten
+   Schlagwörter**, weil die Antwort abgeschnitten zurückkam.
 
 ## Entschieden: die Schlagwörter bleiben deutschstämmig
 
