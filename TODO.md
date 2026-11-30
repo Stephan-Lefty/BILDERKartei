@@ -14,6 +14,33 @@ Offene Punkte für BILDERKartei. Erledigtes wandert ins
    seit dem 29.11.
 3. **Das Vokabular exportieren** – siehe unten.
 
+## Vorhaben: Die Oberfläche zu Ende übersetzen
+
+Das Fundament steht seit dem 30.11.2026: `bilderkartei/sprache.py`,
+ein Umschalter in der Werkzeugleiste, und `tests/test_sprache.py`
+belegt, dass jede Übersetzung da ist und die Platzhalter
+übereinstimmen. Übersetzt sind Werkzeugleiste, Seitenleiste,
+Gruppentitel und die Knöpfe am Einzelbild.
+
+**Offen sind rund 190 der 235 Texte**, darunter:
+
+- Suchfeld, Suchknopf, Trefferzeile und Statuszeile im Hauptfenster
+- die sechs übrigen Fenster (Verschlagworten, Dienstwahl,
+  Aufräumen, Großansicht, Schlüssel, Programmwahl)
+- die Meldungen in `verschlagwortung.py`, `lokal.py`, `zugang.py`
+  und `sicherung.py`
+
+**Und eine Frage, die mehr ist als Fleißarbeit:** Die Schlagwörter
+stehen zweisprachig in der Kartei, die Oberfläche zeigt aber immer
+die deutsche Spalte. Bei englischer Oberfläche müssten »Januar« zu
+»January« und »schwarzweiß« zu »black and white« werden – in der
+Seitenleiste, in der Einzelansicht und in der Suche. Das berührt
+`tags_fuer_leiste`, `tags_von` und `haeufige_tags`, und es ist zu
+entscheiden, ob dann auch die **Suche** beide Spalten gleich
+behandelt (tut sie heute schon) und was ein von Hand eingetipptes
+Schlagwort in der englischen Oberfläche in die deutsche Spalte
+schreibt.
+
 ## Vorhaben: Das Vokabular teilen
 
 Stephans Idee vom 30.11.2026: die eigenen Schlagwörter anderen zum

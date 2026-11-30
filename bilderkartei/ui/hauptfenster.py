@@ -26,6 +26,7 @@ from PySide6.QtGui import QAction, QImage, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
+    QInputDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -43,7 +44,9 @@ from PySide6.QtWidgets import (
 )
 
 from .. import PROGRAMM, bildbearbeitung, pfade, werkzeuge
+from .. import sprache
 from ..datenbank import Kartei
+from ..sprache import _
 from . import vorschaubilder
 from .arbeit import (
     Bilanz,
@@ -134,19 +137,19 @@ class Hauptfenster(QMainWindow):
         leiste.setMovable(False)
         self.addToolBar(leiste)
 
-        self.tat_ordner = QAction("Ordner hinzufügen …", self)
+        self.tat_ordner = QAction(_("Ordner hinzufügen …"), self)
         self.tat_ordner.setToolTip(
             "Einen Ordner mit Fotos aufnehmen. Die Bilder bleiben, wo sie sind."
         )
         self.tat_ordner.triggered.connect(self._ordner_waehlen)
         leiste.addAction(self.tat_ordner)
 
-        self.tat_erneut = QAction("Erneut durchsehen", self)
+        self.tat_erneut = QAction(_("Erneut durchsehen"), self)
         self.tat_erneut.setToolTip("Bekannte Ordner nach neuen Bildern absuchen")
         self.tat_erneut.triggered.connect(self._alle_ordner_lesen)
         leiste.addAction(self.tat_erneut)
 
-        self.tat_beschriften = QAction("Verschlagworten …", self)
+        self.tat_beschriften = QAction(_("Verschlagworten …"), self)
         self.tat_beschriften.setToolTip(
             "Noch nicht beschriebene Bilder von der Bilderkennung ansehen lassen. "
             "Was das kostet, wird vorher angezeigt."
@@ -154,17 +157,17 @@ class Hauptfenster(QMainWindow):
         self.tat_beschriften.triggered.connect(self._verschlagworten)
         leiste.addAction(self.tat_beschriften)
 
-        self.tat_stapel = QAction("Nach dem Stapel sehen", self)
+        self.tat_stapel = QAction(_("Nach dem Stapel sehen"), self)
         self.tat_stapel.triggered.connect(self._nach_stapel_sehen)
         self.tat_stapel.setVisible(False)
         leiste.addAction(self.tat_stapel)
 
-        self.tat_abbrechen = QAction("Anhalten", self)
+        self.tat_abbrechen = QAction(_("Anhalten"), self)
         self.tat_abbrechen.triggered.connect(self._abbrechen)
         self.tat_abbrechen.setVisible(False)
         leiste.addAction(self.tat_abbrechen)
 
-        self.tat_aufraeumen = QAction("Schlagwörter aufräumen …", self)
+        self.tat_aufraeumen = QAction(_("Schlagwörter aufräumen …"), self)
         self.tat_aufraeumen.setToolTip(
             "Begriffe finden, die dasselbe meinen – »berg« und »gebirge«. "
             "Kostet fast nichts, weil keine Bilder geschickt werden."
@@ -174,13 +177,55 @@ class Hauptfenster(QMainWindow):
 
         leiste.addSeparator()
 
-        self.tat_schluessel = QAction("Zugangsschlüssel …", self)
+        self.tat_schluessel = QAction(_("Zugangsschlüssel …"), self)
         self.tat_schluessel.triggered.connect(self._schluessel_eingeben)
         leiste.addAction(self.tat_schluessel)
 
-        self.tat_programm = QAction("Bildbearbeitung wählen …", self)
+        self.tat_programm = QAction(_("Bildbearbeitung wählen …"), self)
         self.tat_programm.triggered.connect(self._programm_waehlen)
         leiste.addAction(self.tat_programm)
+
+        self.tat_sprache = QAction(_("Sprache"), self)
+        self.tat_sprache.setToolTip(
+            _("Zwischen Deutsch und Englisch umschalten")
+        )
+        self.tat_sprache.triggered.connect(self._sprache_waehlen)
+        leiste.addAction(self.tat_sprache)
+
+    @Slot()
+    def _sprache_waehlen(self) -> None:
+        """Die Sprache umstellen – und sagen, dass es einen Neustart braucht.
+
+        Qt könnte die Beschriftungen zur Laufzeit austauschen, aber
+        nur über ein `retranslateUi` in jedem Fenster, das jede
+        gesetzte Beschriftung noch einmal setzt. Das wäre eine zweite
+        Liste aller Texte neben der ersten, und zwei Listen laufen
+        auseinander. Ein Neustart ist ehrlicher als eine Oberfläche,
+        in der die Hälfte umgeschaltet hat.
+        """
+        aktuell = sprache.aktuelle()
+        namen = list(sprache.SPRACHEN.values())
+        kuerzel = list(sprache.SPRACHEN)
+        gewaehlt, ok = QInputDialog.getItem(
+            self,
+            _("Sprache"),
+            _("In welcher Sprache soll BILDERKartei sprechen?"),
+            namen,
+            kuerzel.index(aktuell),
+            False,
+        )
+        if not ok:
+            return
+        neu = kuerzel[namen.index(gewaehlt)]
+        if neu == aktuell:
+            return
+        sprache.speichern(neu)
+        sprache.setzen(neu)
+        QMessageBox.information(
+            self,
+            _("Sprache"),
+            _("Die Sprache gilt ab dem nächsten Start von BILDERKartei."),
+        )
 
     def _schlagwortspalte(self) -> QWidget:
         rahmen = QFrame()
@@ -190,7 +235,7 @@ class Hauptfenster(QMainWindow):
 
         # Die Ordner zuerst: Wer das Fenster aufmacht, will zuerst wissen,
         # was überhaupt drin ist - und wie viele Bilder wo liegen.
-        lage.addWidget(Ueberschrift("Ordner"))
+        lage.addWidget(Ueberschrift(_("Ordner")))
         self.ordnerliste = QListWidget()
         self.ordnerliste.setAlternatingRowColors(True)
         self.ordnerliste.itemClicked.connect(self._ordner_angeklickt)
@@ -199,7 +244,7 @@ class Hauptfenster(QMainWindow):
         self.ordnerliste.setMaximumHeight(zeilen_hoch(self, 9))
         lage.addWidget(self.ordnerliste)
 
-        lage.addWidget(Ueberschrift("Schlagwörter"))
+        lage.addWidget(Ueberschrift(_("Schlagwörter")))
         self.schlagwortliste = QListWidget()
         self.schlagwortliste.setAlternatingRowColors(True)
         # Mehrfachauswahl: Monat und Jahr sind getrennte Schlagwörter,
@@ -295,7 +340,7 @@ class Hauptfenster(QMainWindow):
         self.bildangaben = Fliesstext("", leise=True)
         lage.addWidget(self.bildangaben)
 
-        lage.addWidget(Ueberschrift("Schlagwörter"))
+        lage.addWidget(Ueberschrift(_("Schlagwörter")))
 
         # Eine Liste statt eines Fließtextes, seit die Schlagwörter
         # bearbeitbar sind: Was man anklicken soll, muss aussehen wie
@@ -313,14 +358,14 @@ class Hauptfenster(QMainWindow):
         zeile_tag = QHBoxLayout()
         zeile_tag.setSpacing(zeichen_breit(self, ENG))
         self.tagfeld = Eingabefeld()
-        self.tagfeld.setPlaceholderText("Schlagwort eintippen …")
+        self.tagfeld.setPlaceholderText(_("Schlagwort eintippen …"))
         self.tagfeld.setEnabled(False)
         # Eingabe abschicken geht auch mit der Eingabetaste - wer
         # mehrere Schlagwörter hintereinander eintippt, soll nicht
         # zwischendurch zur Maus greifen müssen.
         self.tagfeld.returnPressed.connect(self._tag_hinzufuegen)
         zeile_tag.addWidget(self.tagfeld, 1)
-        self.knopf_tag_plus = QPushButton("Hinzufügen")
+        self.knopf_tag_plus = QPushButton(_("Hinzufügen"))
         self.knopf_tag_plus.setToolTip(
             "Das eingetippte Schlagwort an dieses Bild hängen"
         )
@@ -329,7 +374,7 @@ class Hauptfenster(QMainWindow):
         zeile_tag.addWidget(self.knopf_tag_plus)
         lage.addLayout(zeile_tag)
 
-        self.knopf_tag_minus = QPushButton("Ausgewählte entfernen")
+        self.knopf_tag_minus = QPushButton(_("Ausgewählte entfernen"))
         self.knopf_tag_minus.setToolTip(
             "Nimmt die Schlagwörter nur von diesem Bild weg – "
             "an allen anderen bleiben sie stehen"
@@ -343,13 +388,13 @@ class Hauptfenster(QMainWindow):
         # wurde zu »n Bildbearbeitungsprogramm öffne« abgeschnitten - und
         # es sagt auch weniger: Wer »In darktable öffnen« liest, weiß,
         # was gleich passiert.
-        self.knopf_gross = QPushButton("Groß ansehen")
+        self.knopf_gross = QPushButton(_("Groß ansehen"))
         self.knopf_gross.setToolTip("Das Bild in einem eigenen Fenster ansehen")
         self.knopf_gross.clicked.connect(self._gross_ansehen)
         self.knopf_gross.setEnabled(False)
         lage.addWidget(self.knopf_gross)
 
-        self.knopf_oeffnen = QPushButton("Bild öffnen")
+        self.knopf_oeffnen = QPushButton(_("Bild öffnen"))
         self.knopf_oeffnen.setObjectName("Haupt")
         self.knopf_oeffnen.clicked.connect(self._bild_oeffnen)
         self.knopf_oeffnen.setEnabled(False)
@@ -473,7 +518,7 @@ class Hauptfenster(QMainWindow):
             # Ordner liegt. Rohdatei und JPEG desselben Fotos sind
             # zwei Dateien und ein Bild – die Zahl soll mit dem
             # übereinstimmen, was der Dateimanager zeigt.
-            text = f"{pfad.name}  ({zeile['dateien']} Dateien)"
+            text = f'{pfad.name}  ({zeile["dateien"]} {_("Dateien")})'
             eintrag = QListWidgetItem(text)
             eintrag.setData(Qt.UserRole, zeile["pfad"])
             tipp = [str(pfad), f"{zeile['dateien']} Dateien"]
@@ -489,11 +534,11 @@ class Hauptfenster(QMainWindow):
         if len(ordner) > 1:
             # Eine Zeile für alles zusammen – sonst muss jemand im Kopf
             # addieren, um die Gesamtzahl zu kennen.
-            alle = QListWidgetItem(f"Alle Ordner  ({gesamt} Dateien)")
+            alle = QListWidgetItem(f'{_("Alle Ordner")}  ({gesamt} {_("Dateien")})')
             alle.setData(Qt.UserRole, "")
             self.ordnerliste.insertItem(0, alle)
         elif not ordner:
-            leer = QListWidgetItem("Noch kein Ordner aufgenommen")
+            leer = QListWidgetItem(_("Noch kein Ordner aufgenommen"))
             leer.setFlags(Qt.NoItemFlags)
             self.ordnerliste.addItem(leer)
 
@@ -523,7 +568,7 @@ class Hauptfenster(QMainWindow):
         for titel, zeilen in self.kartei.tags_fuer_leiste():
             if not zeilen:
                 continue
-            kopf = QListWidgetItem(f"— {titel} —")
+            kopf = QListWidgetItem(f"— {_(titel)} —")
             # Nicht auswählbar: Eine Überschrift, die den Filter
             # auslöst und nichts findet, sieht aus wie ein Fehler.
             kopf.setFlags(Qt.NoItemFlags)
@@ -772,7 +817,7 @@ class Hauptfenster(QMainWindow):
             self.bildtags.addItem(eintrag)
 
         if self.bildtags.count() == 0:
-            self.bildtags.addItem(QListWidgetItem("Noch nicht verschlagwortet."))
+            self.bildtags.addItem(QListWidgetItem(_("Noch nicht verschlagwortet.")))
             self.bildtags.item(0).setFlags(Qt.NoItemFlags)
 
         # Was von Hand weggenommen wurde, gehört sichtbar gemacht -
@@ -791,7 +836,7 @@ class Hauptfenster(QMainWindow):
         gewaehlt = [e for e in self.bildtags.selectedItems() if e.data(BILD_ID)]
         self.knopf_tag_minus.setEnabled(bool(gewaehlt))
         self.knopf_tag_minus.setText(
-            "Ausgewählte entfernen" if len(gewaehlt) != 1 else "Ausgewähltes entfernen"
+            _("Ausgewählte entfernen") if len(gewaehlt) != 1 else _("Ausgewähltes entfernen")
         )
 
     @Slot()

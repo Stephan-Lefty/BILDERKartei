@@ -53,7 +53,7 @@ def main(argumente: list[str] | None = None) -> int:
         )
         return 1
 
-    from .. import PROGRAMM, __version__, zugang
+    from .. import PROGRAMM, __version__, sprache, zugang
     from .hauptfenster import Hauptfenster
 
     # Den hinterlegten Schlüssel in die eigene Umgebung legen, bevor
@@ -61,6 +61,11 @@ def main(argumente: list[str] | None = None) -> int:
     # Shell-Konfiguration – ohne das funktionierte das Programm aus dem
     # Terminal und aus dem Menü nicht.
     zugang.in_umgebung_legen()
+
+    # Die Sprache vor dem ersten Fenster: Danach ist jede Beschriftung
+    # schon gesetzt, und sie nachträglich zu tauschen hieße, sie ein
+    # zweites Mal zu pflegen.
+    sprache.setzen(sprache.laden())
 
     anwendung = QApplication(argumente if argumente is not None else sys.argv)
     anwendung.setApplicationName(PROGRAMM)
