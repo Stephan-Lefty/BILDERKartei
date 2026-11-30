@@ -3,22 +3,49 @@
 Offene Punkte für BILDERKartei. Erledigtes wandert ins
 [CHANGELOG.md](CHANGELOG.md), nicht in eine Häkchenliste.
 
-## Als Nächstes dran (30.11.2026)
+## Als Nächstes dran (Stand 30.11.2026, 09:00)
 
-1. **Die 30er-Probe laufen lassen.** Der Schlüssel liegt seit dem
-   29.11. vor, der erste echte Aufruf über ein Bild ist durch: Schema
-   angenommen, Antwort brauchbar (»distel, samenstand, gegenlicht«),
-   0,048 Cent. Die Probe wurde dann angehalten, um die Gattungen noch
-   mit aufzunehmen – sie wären nachträglich nur durch einen zweiten
-   bezahlten Durchlauf zu bekommen.
-2. **farbig/schwarzweiß aus dem Bild messen.** Beschlossen am 29.11.,
-   noch nicht gebaut. Gehört *nicht* zu den Gattungen: Die Sättigung
-   sagt es eindeutig, das ist verlässlicher als ein Modell, kostet
-   nichts und gilt auch für Bilder, die nie durch Claude gehen – wie
-   schon Monat, Jahr und Kamera.
-3. **Die freien Schlagwörter hinterher bündeln.** Stephans Frage vom
-   29.11. Das Aufräum-Werkzeug steht; sinnvoll wird es erst, wenn
-   genug Schlagwörter da sind, also nach dem großen Lauf.
+1. **Den großen Lauf abholen.** Vier Stapel sind unterwegs, 3732
+   Bilder. Nachsehen und abholen mit `werkzeuge/stapellauf.py`. Was
+   eingereicht ist, steht in der Kartei – ein Neustart reicht nichts
+   doppelt ein.
+2. **Die Schlagwörter aufräumen.** Erst danach lohnt es: Vorher gibt
+   es zu wenige, um Dubletten zu erkennen. Das Werkzeug dafür steht
+   seit dem 29.11.
+3. **Das Vokabular exportieren** – siehe unten.
+
+## Vorhaben: Das Vokabular teilen
+
+Stephans Idee vom 30.11.2026: die eigenen Schlagwörter anderen zum
+Download anbieten, **als dritte Möglichkeit** neben Claude und dem
+lokalen Modell.
+
+**Nicht die Zuordnung Bild → Schlagwort.** Die hängt an einem
+bestimmten Archiv. Wer `meise, futterhaus, meisenknödel` herunterlädt,
+hat nichts gewonnen: Er besitzt diese Fotos nicht, und seine eigenen
+stehen in der fremden Kartei nicht. Eine Kartei verweist auf ein
+Archiv; ohne das Archiv ist sie leer.
+
+**Was trägt, ist zweierlei:**
+
+1. **Das Vokabular** – die Begriffspaare deutsch/englisch als Liste.
+   Dem Modell als Vorgabe mitgegeben (»nimm bevorzugt diese
+   Begriffe«), macht es die Schlagwörter über alle Nutzer hinweg
+   einheitlich. Einheitlich ist beim Suchen alles.
+2. **Die Zusammenlegungen** – dass `gebirge` zu `berg` gehört und
+   `meisen` zu `meise`. Das ist die mühsame Handarbeit, und sie ist
+   für jeden dieselbe.
+
+**Was dabei nicht hinausgehen darf.** Die Kartei enthält Dateipfade,
+Beschreibungen und Kameraangaben. Pfade verraten Ordnernamen wie
+»Seefeld 08.03.2026«, Beschreibungen können Personen nennen. Der
+Export muss ausschließlich Begriffe und ihre Verwandtschaften
+enthalten – und das muss ein Test belegen, nicht eine Absicht. Ein
+Abzug der Datei ist es ausdrücklich nicht.
+
+**Reihenfolge:** erst der große Lauf, dann die Schlagwörter aufräumen,
+dann exportieren. Dreitausend ungeputzte Begriffe mit `gebirge` neben
+`berg` wären für andere Ballast statt Hilfe.
 
 ## Offen und noch nicht entschieden
 
