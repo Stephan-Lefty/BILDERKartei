@@ -706,6 +706,34 @@ class Kartei:
                 (bild_id, tag_id),
             )
 
+    def farb_tag_setzen(self, bild_id: int, unbunt: bool | None) -> bool:
+        """»farbig« oder »schwarzweiß« an das Bild hängen.
+
+        Bei `None` geschieht nichts: Ein Bild, dessen Farbigkeit sich
+        nicht messen ließ, bekommt lieber kein Schlagwort als ein
+        geratenes.
+
+        **Das jeweils andere wird vorher weggenommen.** Sonst trüge
+        ein Bild nach einer Neubewertung beide – und beide sind nie
+        zugleich wahr. Von Hand entfernte Schlagwörter bleiben
+        entfernt, darum geht es über `_tags_setzen`.
+        """
+        if unbunt is None:
+            return False
+        richtig = ("schwarzweiß", "black and white") if unbunt else ("farbig", "colour")
+        falsch = ("farbig", "colour") if unbunt else ("schwarzweiß", "black and white")
+        with self.verbindung:
+            alt = self.verbindung.execute(
+                "SELECT id FROM tag WHERE de = ?", (falsch[0],)
+            ).fetchone()
+            if alt is not None:
+                self.verbindung.execute(
+                    "DELETE FROM bild_tag WHERE bild_id = ? AND tag_id = ?",
+                    (bild_id, int(alt["id"])),
+                )
+            self._tags_setzen(bild_id, [richtig])
+        return True
+
     def tag_hinzufuegen(self, bild_id: int, de: str, en: str = "") -> bool:
         """Ein Schlagwort von Hand an ein Bild hängen.
 

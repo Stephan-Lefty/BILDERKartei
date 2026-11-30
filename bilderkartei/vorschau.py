@@ -41,7 +41,7 @@ warnings.filterwarnings(
     "ignore", message=".*malformed MPO file.*", category=UserWarning
 )
 
-from . import werkzeuge
+from . import farbpruefung, werkzeuge
 
 #: Lange Kante der erzeugten Vorschau. Siehe Modulkopf - das ist der
 #: wirksamste Hebel auf die Kosten eines Durchlaufs.
@@ -82,6 +82,13 @@ class Vorschau:
     hoehe: int
     #: Woher es stammt: »direkt«, »eingebettet« oder »entwickelt«.
     herkunft: str
+    #: Ob das Bild unbunt ist – `None`, wenn es sich nicht feststellen
+    #: ließ. Fällt hier ohne nennenswerte Kosten ab: Das Bild liegt an
+    #: dieser Stelle ohnehin dekodiert vor, und beide Wege (Pillow für
+    #: JPEG, eingebettete Vorschau für Rohdaten) kommen hier vorbei.
+    #: Es eigens zu messen hieße, es ein zweites Mal zu dekodieren –
+    #: bei Rohdaten kann Pillow das überdies gar nicht.
+    ist_unbunt: bool | None = None
 
     @property
     def medientyp(self) -> str:
@@ -113,7 +120,31 @@ def _verkleinern(bild: Image.Image, kante: int, deckeln: bool = True) -> Image.I
 def _als_jpeg(bild: Image.Image, herkunft: str) -> Vorschau:
     puffer = io.BytesIO()
     bild.save(puffer, "JPEG", quality=GUETE, optimize=True)
-    return Vorschau(puffer.getvalue(), bild.width, bild.height, herkunft)
+    return Vorschau(
+        puffer.getvalue(), bild.width, bild.height, herkunft, _unbunt(bild)
+    )
+
+
+def _unbunt(bild: Image.Image) -> bool | None:
+    """Ob dieses Bild unbunt ist, gemessen am schon dekodierten Bild.
+
+    Ein Graustufenbild liegt oft als Modus »L« vor – dann ist die
+    Frage ohne Rechnung beantwortet. Sonst entscheidet die mittlere
+    Sättigung; die Grenze und ihre Herleitung stehen in
+    `farbpruefung`.
+    """
+    try:
+        if bild.mode == "L":
+            return True
+        werte = list(bild.convert("HSV").split()[1].getdata())
+        if not werte:
+            return None
+        return sum(werte) / len(werte) <= farbpruefung.GRENZE_SAETTIGUNG
+    except (OSError, ValueError):
+        # Eine abgeschnittene Datei kann beim zweiten Zugriff werfen,
+        # obwohl das Verkleinern durchlief. Dann lieber kein
+        # Farbschlagwort als ein geratenes.
+        return None
 
 
 def _eingebettete(pfad: Path) -> bytes | None:

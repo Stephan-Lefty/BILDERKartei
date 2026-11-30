@@ -178,6 +178,9 @@ class Verschlagworten(QThread):
                         bilanz.uebersprungen += 1
                         bilanz.gruende.append(f"{pfad.name}: {fehler}")
                         continue
+                    # Farbig oder schwarzweiß steht schon in der
+                    # Vorschau - gemessen statt das Modell gefragt.
+                    kartei.farb_tag_setzen(zeile["id"], bild.ist_unbunt)
                     kartei.verschlagwortung_schreiben(
                         zeile["id"],
                         kategorie=ergebnis.kategorie,
@@ -290,6 +293,11 @@ class StapelEinreichen(QThread):
                             bilanz.uebersprungen += 1
                             bilanz.gruende.append(f"{pfad.name}: {fehler}")
                             continue
+                        # Beim Einreichen setzen, nicht beim Abholen:
+                        # Dann liegt die Vorschau vor. Einen Tag
+                        # später ist sie weg, und das Bild müsste
+                        # eigens noch einmal geöffnet werden.
+                        kartei.farb_tag_setzen(zeile["id"], bild.ist_unbunt)
                         anfragen.append(
                             vw.stapel_anfrage(zeile["id"], bild, self.werk.modell)
                         )

@@ -763,3 +763,46 @@ class TagsVonHandTest(unittest.TestCase):
                 "SELECT anzeige FROM tag WHERE de = 'baum'"
             ).fetchone()
             self.assertEqual(zeile["anzeige"], "baum")
+
+
+class FarbTagTest(unittest.TestCase):
+    """»farbig« und »schwarzweiß« – gemessen, nicht vom Modell."""
+
+    def setUp(self):
+        self.ordner = tempfile.TemporaryDirectory()
+        self.kartei = datenbank.Kartei.oeffnen(Path(self.ordner.name) / "k.sqlite")
+        self.bild, _ = self.kartei.fundort_merken(
+            Befund(Path("/a/1.jpg"), 1, "h1", "JPEG", "JPG", True, False)
+        )
+
+    def tearDown(self):
+        self.kartei.schliessen()
+        self.ordner.cleanup()
+
+    def _namen(self):
+        return [de for de, _ in self.kartei.tags_von(self.bild)]
+
+    def test_unbunt_ergibt_schwarzweiss(self):
+        self.assertTrue(self.kartei.farb_tag_setzen(self.bild, True))
+        self.assertIn("schwarzweiß", self._namen())
+
+    def test_bunt_ergibt_farbig(self):
+        self.kartei.farb_tag_setzen(self.bild, False)
+        self.assertIn("farbig", self._namen())
+
+    def test_unbekannt_setzt_nichts(self):
+        self.assertFalse(self.kartei.farb_tag_setzen(self.bild, None))
+        self.assertEqual(self._namen(), [])
+
+    def test_das_andere_wird_weggenommen(self):
+        """Beide zugleich sind nie wahr."""
+        self.kartei.farb_tag_setzen(self.bild, False)
+        self.kartei.farb_tag_setzen(self.bild, True)
+        self.assertIn("schwarzweiß", self._namen())
+        self.assertNotIn("farbig", self._namen())
+
+    def test_von_hand_entferntes_kommt_nicht_zurueck(self):
+        self.kartei.farb_tag_setzen(self.bild, False)
+        self.kartei.tag_entfernen(self.bild, "farbig")
+        self.kartei.farb_tag_setzen(self.bild, False)
+        self.assertNotIn("farbig", self._namen())
