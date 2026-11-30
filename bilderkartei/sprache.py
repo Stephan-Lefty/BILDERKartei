@@ -601,6 +601,11 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
             'stored in BILDERKartei',
         'nicht hinterlegt':
             'not stored',
+        "genauer Wortlaut": "exact wording",
+        "ähnlicher Wortlaut": "similar wording",
+        "Genau: nur das Wort selbst. Ähnlich: auch längere Wörter, die es enthalten, und die Bildbeschreibungen.":
+            "Exact: only the word itself. Similar: also longer words "
+            "containing it, and the picture descriptions.",
         # -- Knöpfe, die überall vorkommen -----------------------------
         "Abbrechen": "Cancel",
         "Weiter": "Continue",

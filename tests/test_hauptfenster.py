@@ -211,22 +211,47 @@ class SuchwegeTest(unittest.TestCase):
         self._anklicken("rost")
         self.assertEqual(self.fenster.bilderliste.count(), 2)
 
-    def test_getippt_findet_weiterhin_teiltreffer(self):
-        """Wer tippt, tippt unvollständig – da ist das richtig."""
+    def test_getippt_trifft_genau_wenn_genau_eingestellt_ist(self):
+        """Die Vorgabe. Sie überrascht niemanden."""
+        self.assertEqual(self.fenster.suchart.currentData(), "genau")
+        self.fenster.suchfeld.setText("rost")
+        self.fenster._suchen()
+        self.assertEqual(self.fenster.bilderliste.count(), 2)
+
+    def test_aehnlich_findet_die_laengeren_woerter(self):
+        """Umgeschaltet sucht es wieder ungefähr – für »nadelwald«
+        bei »wald« ist das richtig."""
+        self.fenster.suchart.setCurrentIndex(1)
         self.fenster.suchfeld.setText("rost")
         self.fenster._suchen()
         self.assertEqual(self.fenster.bilderliste.count(), 4)
+
+    def test_umschalten_sucht_gleich_neu(self):
+        """Sonst steht ein Ergebnis da, das zur Einstellung daneben
+        nicht mehr passt."""
+        self.fenster.suchfeld.setText("rost")
+        self.fenster._suchen()
+        self.fenster.suchart.setCurrentIndex(1)
+        self.assertEqual(self.fenster.bilderliste.count(), 4)
+
+    def test_klick_trifft_genau_auch_bei_einstellung_aehnlich(self):
+        """Neben dem Schlagwort steht eine Zahl, und die gilt."""
+        self.fenster.suchart.setCurrentIndex(1)
+        self._anklicken("rost")
+        self.assertEqual(self.fenster.bilderliste.count(), 2)
 
     def test_das_angeklickte_steht_im_suchfeld(self):
         self._anklicken("rost")
         self.assertEqual(self.fenster.suchfeld.text(), "rost")
 
-    def test_von_hand_geaendert_wird_wieder_ungefaehr_gesucht(self):
-        """Sonst bliebe die genaue Suche kleben, obwohl der Text nicht
-        mehr der angeklickte ist."""
+    def test_von_hand_geaendert_loest_die_anklick_bindung(self):
+        """Sonst bliebe die Schlagwortauswahl kleben, obwohl der Text
+        nicht mehr der angeklickte ist."""
         self._anklicken("rost")
+        self.fenster.suchart.setCurrentIndex(1)
         self.fenster.suchfeld.setText("rostf")
         self.fenster._suchen()
+        self.assertEqual(self.fenster._gewaehlte_tags, [])
         self.assertEqual(self.fenster.bilderliste.count(), 2)
 
 

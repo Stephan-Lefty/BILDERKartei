@@ -25,6 +25,7 @@ from PySide6.QtCore import Qt, QSize, QTimer, Slot
 from PySide6.QtGui import QAction, QImage, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QComboBox,
     QFileDialog,
     QInputDialog,
     QFrame,
@@ -206,6 +207,17 @@ class Hauptfenster(QMainWindow):
         leiste.addAction(self.tat_sprache)
 
     @Slot()
+    def _suchart_gewechselt(self) -> None:
+        """Beim Umschalten gleich neu suchen.
+
+        Sonst steht ein Ergebnis da, das zur Einstellung daneben nicht
+        mehr passt – und niemand ahnt, dass er noch einmal auf
+        »Suchen« drücken muss.
+        """
+        if self.suchfeld.text().strip():
+            self._suchen()
+
+    @Slot()
     def _hilfe_zeigen(self) -> None:
         """Das Hilfefenster öffnen – oder nach vorn holen.
 
@@ -307,6 +319,39 @@ class Hauptfenster(QMainWindow):
         self.suchfeld.returnPressed.connect(self._suchen)
         self.suchfeld.textChanged.connect(self._suche_geplant)
         suchzeile.addWidget(self.suchfeld, 1)
+
+        # Genauer oder ähnlicher Wortlaut – Stephans Vorschlag vom
+        # 30.11.2026, nachdem »esel« 56 Bilder zeigte und 44 davon
+        # Kiesel waren.
+        #
+        # Vorher suchte das Programm immer ungefähr, mitten im Wort und
+        # in den Beschreibungen mit. Für »nadelwald« bei »wald« ist das
+        # richtig, für »kiesel« bei »esel« nicht, und das Programm kann
+        # die beiden Fälle nicht auseinanderhalten – der Suchende
+        # schon. Vorgabe ist der genaue Wortlaut: Er überrascht
+        # niemanden.
+        self.suchart = QComboBox()
+        self.suchart.addItem(_("genauer Wortlaut"), "genau")
+        self.suchart.addItem(_("ähnlicher Wortlaut"), "aehnlich")
+        self.suchart.setToolTip(
+            _("Genau: nur das Wort selbst. Ähnlich: auch längere Wörter, "
+              "die es enthalten, und die Bildbeschreibungen.")
+        )
+        # Breite aus dem längsten Eintrag, nicht aus Qts Vorschlag:
+        # »similar wording« fehlten bei 24 pt drei Punkte, weil das
+        # Layout das Feld staucht. setSizeAdjustPolicy allein genügt
+        # dagegen nicht – es wirkt auf den Wunsch, nicht auf das
+        # Mindestmaß.
+        self.suchart.setSizeAdjustPolicy(QComboBox.AdjustToContents)
+        breiteste = max(
+            self.suchart.fontMetrics().horizontalAdvance(self.suchart.itemText(i))
+            for i in range(self.suchart.count())
+        )
+        # Zuschlag für Pfeil und Innenrand, aus der Schrift gerechnet.
+        self.suchart.setMinimumWidth(breiteste + zeichen_breit(self, 5))
+        self.suchart.currentIndexChanged.connect(self._suchart_gewechselt)
+        suchzeile.addWidget(self.suchart)
+
         knopf = QPushButton(_("Suchen"))
         knopf.setObjectName("Haupt")
         knopf.clicked.connect(self._suchen)
@@ -728,19 +773,19 @@ class Hauptfenster(QMainWindow):
             # Ein Suchbegriff gilt über alle Ordner – wer sucht, will
             # finden, nicht erst den richtigen Ordner anklicken.
             self._gewaehlter_ordner = ""
-            # Angeklickt wird genau getroffen, getippt wird ungefähr.
-            #
-            # Beim Tippen ist die Teilstreffersuche richtig: Wer »wald«
-            # eingibt, meint oft auch »nadelwald«, und er sucht in
-            # Beschreibungen mit. Bei einem Klick in der Liste ist sie
-            # falsch – daneben steht eine Zahl, und die muss halten,
-            # was sie verspricht. »abblätternd (3)« zeigte 59 Bilder,
-            # weil »abblätternde farbe« und »abblätternder putz«
-            # mitkamen. Stephans Befund vom 30.11.2026.
-            if teile == self._gewaehlte_tags:
+            # Ein angeklicktes Schlagwort trifft immer genau, gleich
+            # was die Auswahl sagt: Daneben steht eine Zahl, und die
+            # muss halten, was sie verspricht. »abblätternd (3)«
+            # zeigte 59 Bilder, weil »abblätternde farbe« mitkam.
+            if teile != self._gewaehlte_tags:
+                self._gewaehlte_tags = []
+            genau = (
+                teile == self._gewaehlte_tags
+                or self.suchart.currentData() == "genau"
+            )
+            if genau:
                 treffer = self.kartei.suchen_nach_tags(teile, TREFFER_GRENZE)
             else:
-                self._gewaehlte_tags = []
                 treffer = self.kartei.suchen_mehrere(teile, TREFFER_GRENZE)
         elif self._gewaehlter_ordner:
             treffer = self.kartei.suchen_in_ordner(
