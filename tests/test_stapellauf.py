@@ -137,7 +137,13 @@ class StapellaufTest(unittest.TestCase):
         StapelAbholen(self.kartei_datei, vw.Stapelwerk(client=dienst), kennungen).run()
         with Kartei.oeffnen(self.kartei_datei) as kartei:
             self.assertEqual(kartei.zahlen().verschlagwortet, 5)
-            self.assertEqual(len(kartei.tags_von(self.ids[0])), 3)
+            # Drei vom Modell und »farbig« aus der Messung beim
+            # Einreichen. Dass es vier sind und nicht drei, ist die
+            # Behebung: Vorher löschte das Abholen alle Schlagwörter
+            # des Bildes und holte nur die Zeit-Schlagwörter zurück –
+            # beim Lauf am 30.11.2026 verschwanden so 3671
+            # Farbschlagwörter.
+            self.assertEqual(len(kartei.tags_von(self.ids[0])), 4)
 
     def test_ergebnisse_landen_beim_richtigen_bild(self):
         """Der Dienst antwortet rückwärts – die Zuordnung muss halten."""
@@ -148,7 +154,7 @@ class StapellaufTest(unittest.TestCase):
         StapelAbholen(self.kartei_datei, vw.Stapelwerk(client=dienst), kennungen).run()
         with Kartei.oeffnen(self.kartei_datei) as kartei:
             for bild_id in self.ids:
-                self.assertEqual(len(kartei.tags_von(bild_id)), 3, f"Bild {bild_id}")
+                self.assertEqual(len(kartei.tags_von(bild_id)), 4, f"Bild {bild_id}")
 
 
 if __name__ == "__main__":

@@ -40,7 +40,7 @@ from .erkennung import Befund
 #: Wird erhöht, wenn sich das Schema so ändert, dass eine ältere Kartei
 #: nicht mehr passt. Wer das tut, schuldet drei Dinge: den Fehler fangen,
 #: einen gangbaren Ausweg nennen und ihn auch wirklich gangbar machen.
-SCHEMA_FASSUNG = 3
+SCHEMA_FASSUNG = 4
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -120,9 +120,24 @@ CREATE TABLE IF NOT EXISTS tag (
     UNIQUE (de)
 );
 
+-- »herkunft« sagt, wer dieses Schlagwort vergeben hat:
+--   'modell' – die Bilderkennung
+--   'datei'  – aus der Datei gemessen oder gelesen (Monat, Jahr,
+--              Kamera, farbig/schwarzweiß)
+--   'hand'   – der Anwender selbst
+--
+-- Gebraucht wird das, weil eine erneute Verschlagwortung die alten
+-- Schlagwörter des Modells wegräumen muss, aber nur die. Vorher stand
+-- dort ein pauschales DELETE mit einer einzelnen Rettung für die
+-- Zeit-Schlagwörter hinterher. Das ging zweimal schief: Beim großen
+-- Lauf am 30.11.2026 verschwanden 3671 Farbschlagwörter, weil an sie
+-- niemand gedacht hatte – und von Hand hinzugefügte hätte es ebenso
+-- getroffen. Eine Liste von Sonderfällen wird bei jedem neuen
+-- Schlagworttyp wieder unvollständig; die Herkunft bleibt richtig.
 CREATE TABLE IF NOT EXISTS bild_tag (
-    bild_id INTEGER NOT NULL REFERENCES bild(id) ON DELETE CASCADE,
-    tag_id  INTEGER NOT NULL REFERENCES tag(id)  ON DELETE CASCADE,
+    bild_id  INTEGER NOT NULL REFERENCES bild(id) ON DELETE CASCADE,
+    tag_id   INTEGER NOT NULL REFERENCES tag(id)  ON DELETE CASCADE,
+    herkunft TEXT NOT NULL DEFAULT 'modell',
     PRIMARY KEY (bild_id, tag_id)
 );
 
@@ -350,6 +365,8 @@ class Kartei:
         self.verbindung.executescript(SCHEMA)
         if vorhanden < 2:
             self._auf_fassung_2()
+        if vorhanden < 4:
+            self._auf_fassung_4()
         self.verbindung.execute(f"PRAGMA user_version = {SCHEMA_FASSUNG}")
 
     def _auf_fassung_2(self) -> None:
@@ -379,6 +396,41 @@ class Kartei:
                 )
             self.verbindung.execute(
                 f"UPDATE {tabelle} SET anzeige = de WHERE anzeige = ''"  # noqa: S608
+            )
+        self.verbindung.commit()
+
+    def _auf_fassung_4(self) -> None:
+        """Die Spalte `herkunft` nachrüsten.
+
+        Bestehende Zuordnungen gelten als vom Modell vergeben – das
+        ist die Vorgabe und für die allermeisten richtig. Die aus der
+        Datei gelesenen werden gleich danach erkannt: Monate, Jahre,
+        Kameranamen und die beiden Farbschlagwörter stehen fest, und
+        ohne diese Zuordnung wären sie beim nächsten Lauf wieder weg.
+        """
+        spalten = {r[1] for r in self.verbindung.execute("PRAGMA table_info(bild_tag)")}
+        if "herkunft" not in spalten:
+            self.verbindung.execute(
+                "ALTER TABLE bild_tag ADD COLUMN herkunft TEXT NOT NULL "
+                "DEFAULT 'modell'"
+            )
+        aus_datei = [de for de, _ in MONATE.values()]
+        aus_datei += ["farbig", "schwarzweiß"]
+        platzhalter = ",".join("?" * len(aus_datei))
+        self.verbindung.execute(
+            f"UPDATE bild_tag SET herkunft = 'datei' WHERE tag_id IN "  # noqa: S608
+            f"(SELECT id FROM tag WHERE de IN ({platzhalter}) "
+            "   OR (LENGTH(de) = 4 AND de GLOB '[12][0-9][0-9][0-9]'))",
+            [w.casefold() for w in aus_datei],
+        )
+        # Die Kameranamen kennt nur kameranamen.KLARNAMEN.
+        namen = {de.casefold() for de, _ in kameranamen.KLARNAMEN.values()}
+        if namen:
+            platzhalter = ",".join("?" * len(namen))
+            self.verbindung.execute(
+                f"UPDATE bild_tag SET herkunft = 'datei' WHERE tag_id IN "  # noqa: S608
+                f"(SELECT id FROM tag WHERE de IN ({platzhalter}))",
+                list(namen),
             )
         self.verbindung.commit()
 
@@ -798,8 +850,16 @@ class Kartei:
             )
         )
 
-    def _tags_setzen(self, bild_id: int, tags: list[tuple[str, str]]) -> None:
-        """Schlagwörter zuordnen, jeweils an ihrer Hauptform."""
+    def _tags_setzen(
+        self, bild_id: int, tags: list[tuple[str, str]], herkunft: str = "modell"
+    ) -> None:
+        """Schlagwörter zuordnen, jeweils an ihrer Hauptform.
+
+        `herkunft` hält fest, wer das Schlagwort vergeben hat – davon
+        hängt ab, ob eine erneute Verschlagwortung es wegräumen darf.
+        """
+        if herkunft not in ("modell", "datei", "hand"):
+            raise ValueError(f"Unbekannte Herkunft: {herkunft!r}")
         for de, en in tags:
             if not de.strip():
                 continue
@@ -814,9 +874,19 @@ class Kartei:
             if gesperrt:
                 continue
             self.verbindung.execute(
-                "INSERT OR IGNORE INTO bild_tag (bild_id, tag_id) VALUES (?, ?)",
-                (bild_id, tag_id),
+                "INSERT OR IGNORE INTO bild_tag (bild_id, tag_id, herkunft) "
+                "VALUES (?, ?, ?)",
+                (bild_id, tag_id, herkunft),
             )
+            # Eine schon vorhandene Zuordnung behält ihre Herkunft -
+            # außer sie rückt auf: Was der Anwender selbst vergibt,
+            # darf eine spätere Verschlagwortung nicht mehr wegräumen.
+            if herkunft != "modell":
+                self.verbindung.execute(
+                    "UPDATE bild_tag SET herkunft = ? WHERE bild_id = ? "
+                    "AND tag_id = ? AND herkunft = 'modell'",
+                    (herkunft, bild_id, tag_id),
+                )
 
     def farb_tag_setzen(self, bild_id: int, unbunt: bool | None) -> bool:
         """»farbig« oder »schwarzweiß« an das Bild hängen.
@@ -843,7 +913,7 @@ class Kartei:
                     "DELETE FROM bild_tag WHERE bild_id = ? AND tag_id = ?",
                     (bild_id, int(alt["id"])),
                 )
-            self._tags_setzen(bild_id, [richtig])
+            self._tags_setzen(bild_id, [richtig], herkunft="datei")
         return True
 
     def tag_hinzufuegen(self, bild_id: int, de: str, en: str = "") -> bool:
@@ -871,7 +941,17 @@ class Kartei:
                 (bild_id, tag_id),
             )
             zeiger = self.verbindung.execute(
-                "INSERT OR IGNORE INTO bild_tag (bild_id, tag_id) VALUES (?, ?)",
+                "INSERT OR IGNORE INTO bild_tag (bild_id, tag_id, herkunft) "
+                "VALUES (?, ?, 'hand')",
+                (bild_id, tag_id),
+            )
+            # Hat das Modell dasselbe Schlagwort schon vergeben, rückt
+            # es jetzt auf »hand« auf: Der Anwender hat es bestätigt,
+            # und eine erneute Verschlagwortung soll es nicht mehr
+            # wegräumen.
+            self.verbindung.execute(
+                "UPDATE bild_tag SET herkunft = 'hand' WHERE bild_id = ? "
+                "AND tag_id = ?",
                 (bild_id, tag_id),
             )
             return bool(zeiger.rowcount)
@@ -961,8 +1041,16 @@ class Kartei:
                     bild_id,
                 ),
             )
-            self.verbindung.execute("DELETE FROM bild_tag WHERE bild_id = ?", (bild_id,))
-                # Schlagwörter des Modells klein, auch wenn es groß
+            # Nur die alten Schlagwörter des Modells. Was aus der
+            # Datei stammt oder von Hand kam, bleibt stehen – früher
+            # löschte diese Zeile alles und holte danach die
+            # Zeit-Schlagwörter einzeln zurück. Die Farbschlagwörter
+            # fielen dabei durch, 3671 Stück beim Lauf am 30.11.2026.
+            self.verbindung.execute(
+                "DELETE FROM bild_tag WHERE bild_id = ? AND herkunft = 'modell'",
+                (bild_id,),
+            )
+            # Schlagwörter des Modells klein, auch wenn es groß
             # geliefert hat. Der Systemprompt verlangt Kleinschreibung,
             # aber verlassen sollte man sich darauf nicht: In der
             # Stichprobe kamen 28 großgeschriebene zurück, und in der
@@ -972,10 +1060,10 @@ class Kartei:
             # Von Hand eingetippte Schlagwörter behalten ihre
             # Schreibweise; die gehen über tag_hinzufuegen.
             self._tags_setzen(bild_id, [(de.lower(), en.lower()) for de, en in tags])
-            # Die Zeit-Schlagwörter wieder dazu: Sie stammen nicht von
-            # der Bilderkennung und dürfen von ihr auch nicht überschrieben
-            # werden. Ohne das verschwände beim Verschlagworten die
-            # Möglichkeit, nach dem Aufnahmejahr zu suchen.
+            # Zeit und Kamera noch einmal nachziehen: Bei einem Bild,
+            # das vor dieser Erweiterung in die Kartei kam, fehlen sie
+            # sonst. Sie stehen als »datei« da und werden vom Löschen
+            # oben nicht mehr berührt.
             zeile = self.verbindung.execute(
                 "SELECT aufnahme_zeit, kamera FROM bild WHERE id = ?", (bild_id,)
             ).fetchone()
@@ -984,6 +1072,7 @@ class Kartei:
                     bild_id,
                     zeit_tags(zeile["aufnahme_zeit"] or "")
                     + kamera_tag(zeile["kamera"] or ""),
+                    herkunft="datei",
                 )
 
     # -- Suchen ------------------------------------------------------------

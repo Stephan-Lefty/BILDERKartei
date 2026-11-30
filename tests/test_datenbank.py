@@ -921,3 +921,111 @@ class ZusammenfuehrenTest(unittest.TestCase):
         self.assertEqual(self.kartei.zahlen().bilder, 1)
         self.assertEqual(self.kartei.bild_id_fuer(99, "hr"), self.jpg)
         self.assertEqual(self.kartei.bild_id_fuer(50, "ht"), self.jpg)
+
+
+class HerkunftTest(unittest.TestCase):
+    """Wer ein Schlagwort vergeben hat, entscheidet über sein Überleben.
+
+    Eine erneute Verschlagwortung räumt die alten Schlagwörter des
+    Modells weg – aber nur die. Vorher stand dort ein pauschales
+    Löschen mit einer einzelnen Rettung für die Zeit-Schlagwörter; beim
+    großen Lauf am 30.11.2026 verschwanden dadurch 3671
+    Farbschlagwörter, und Handarbeit hätte es ebenso getroffen.
+    """
+
+    def setUp(self):
+        self.ordner = tempfile.TemporaryDirectory()
+        self.kartei = datenbank.Kartei.oeffnen(Path(self.ordner.name) / "k.sqlite")
+        self.bild, _ = self.kartei.fundort_merken(
+            Befund(Path("/a/1.jpg"), 1, "h1", "JPEG", "JPG", True, False,
+                   aufnahme_zeit="2026-10-17 11:41:14", kamera="ILCE-6600")
+        )
+
+    def tearDown(self):
+        self.kartei.schliessen()
+        self.ordner.cleanup()
+
+    def _namen(self):
+        return [de for de, _ in self.kartei.tags_von(self.bild)]
+
+    def _verschlagworten(self, *woerter):
+        self.kartei.verschlagwortung_schreiben(
+            self.bild, ("Natur", "Nature"), [(w, w) for w in woerter]
+        )
+
+    def test_farbschlagwort_ueberlebt(self):
+        """Der Befund, der das ausgelöst hat."""
+        self.kartei.farb_tag_setzen(self.bild, False)
+        self._verschlagworten("baum")
+        self.assertIn("farbig", self._namen())
+
+    def test_handarbeit_ueberlebt(self):
+        self.kartei.tag_hinzufuegen(self.bild, "Zugspitze")
+        self._verschlagworten("baum")
+        self.assertIn("Zugspitze", self._namen())
+
+    def test_zeit_und_kamera_ueberleben(self):
+        self._verschlagworten("baum")
+        for erwartet in ("2026", "Oktober", "Sony 6600"):
+            self.assertIn(erwartet, self._namen())
+
+    def test_alte_schlagwoerter_des_modells_gehen_weg(self):
+        """Sonst sammelte sich bei jedem Lauf mehr an."""
+        self._verschlagworten("baum", "wiese")
+        self._verschlagworten("berg")
+        self.assertIn("berg", self._namen())
+        self.assertNotIn("baum", self._namen())
+
+    def test_bestaetigtes_schlagwort_rueckt_auf(self):
+        """Was der Anwender selbst vergibt, bleibt – auch wenn das
+        Modell es vorher schon vorgeschlagen hatte."""
+        self._verschlagworten("baum")
+        self.kartei.tag_hinzufuegen(self.bild, "baum")
+        self._verschlagworten("berg")
+        self.assertIn("baum", self._namen())
+
+    def test_unbekannte_herkunft_wird_abgelehnt(self):
+        with self.assertRaises(ValueError):
+            self.kartei._tags_setzen(self.bild, [("x", "x")], herkunft="erfunden")
+
+    def test_alte_kartei_bekommt_die_herkunft_nachgetragen(self):
+        """Fassung 3 kannte die Spalte nicht.
+
+        Ohne Nachtrag stünden Monate, Jahre, Kameranamen und Farben
+        als »modell« da und wären beim nächsten Lauf weg.
+
+        Nachgestellt wird, indem eine echte Kartei die Spalte wieder
+        verliert und auf Fassung 3 zurückgesetzt wird – ein von Hand
+        gebautes Schema wäre nicht dasselbe und hat beim ersten
+        Versuch an einem fehlenden Index scheitern lassen.
+        """
+        ort = Path(self.ordner.name) / "alt.sqlite"
+        with datenbank.Kartei.oeffnen(ort) as kartei:
+            bild, _ = kartei.fundort_merken(
+                Befund(Path("/z/1.jpg"), 7, "h7", "JPEG", "JPG", True, False,
+                       aufnahme_zeit="2026-10-17 11:41:14", kamera="ILCE-6600")
+            )
+            kartei.farb_tag_setzen(bild, False)
+            kartei.verschlagwortung_schreiben(
+                bild, ("Natur", "Nature"), [("baum", "tree")]
+            )
+        roh = sqlite3.connect(ort)
+        roh.executescript(
+            "ALTER TABLE bild_tag DROP COLUMN herkunft;"
+            "PRAGMA user_version = 3;"
+        )
+        roh.commit()
+        roh.close()
+
+        with datenbank.Kartei.oeffnen(ort) as kartei:
+            herkunft = dict(
+                kartei.verbindung.execute(
+                    "SELECT t.de, bt.herkunft FROM bild_tag bt "
+                    "JOIN tag t ON t.id = bt.tag_id"
+                )
+            )
+        self.assertEqual(herkunft["oktober"], "datei")
+        self.assertEqual(herkunft["2026"], "datei")
+        self.assertEqual(herkunft["farbig"], "datei")
+        self.assertEqual(herkunft["sony 6600"], "datei")
+        self.assertEqual(herkunft["baum"], "modell")
