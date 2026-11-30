@@ -93,13 +93,38 @@ bilderkartei/
 ├── __init__.py          Fassungsnummer, Programmname
 ├── farben.py            die gemeinsame Palette – aus MailBurg kopiert
 ├── pfade.py             wo Kartei, Einstellungen und Vorschauen liegen
+├── sprache.py           Deutsch/Englisch für Oberfläche und Meldungen
+├── hilfetext.py         was in der Hilfe steht, in beiden Sprachen
 ├── werkzeuge.py         exiftool und darktable-cli: da? wie nachrüsten?
 ├── erkennung.py         was eine Datei wirklich ist, Fingerabdruck, Durchlauf
+├── vorschau.py          JPEG fürs Modell und für den Bildschirm, RAW inbegriffen
+├── farbpruefung.py      farbig oder schwarzweiß – gemessen, nicht gefragt
+├── kameranamen.py       Modellcode zu Klarname (fc7703 → Drohnenaufnahme)
+├── mehrzahl.py          Einzahl/Mehrzahl und Umlautvarianten finden
+├── datenbank.py         die Kartei: Schema, Suche, Schlagwörter, Stapel
+├── sicherung.py         Connection.backup(), prüfen, ausdünnen, zurückholen
+├── zugang.py            der Schlüssel, 0600, nie in der Shell
+├── verschlagwortung.py  Claude: Schema, Kosten, Stapel, Aufräumen
+├── lokal.py             Ollama als zweiter, kostenloser Weg
+├── dienst.py            die einzige Stelle, die zwischen beiden wählt
 ├── bildbearbeitung.py   darktable, GIMP & Co. finden, merken, starten
-└── ui/                  (leer – kommt Montag)
+└── ui/
+    ├── app.py           Start, Sprache, Meldung wenn PySide6 fehlt
+    ├── hauptfenster.py  drei Spalten: Ordner+Schlagwörter, Bilder, Einzelbild
+    ├── bausteine.py     Maße aus der Schrift, Palette, Fliesstext
+    ├── vorschaubilder.py Kacheln im Faden, Zwischenspeicher mit Fassung
+    ├── grossansicht.py  ein Bild in einem eigenen Fenster
+    ├── hilfe.py         das Hilfefenster (F1)
+    ├── arbeit.py        die langen Läufe in eigenen Fäden
+    ├── dienstwahl.py    Claude oder lokal, mit den Kosten als Zahl
+    ├── schluessel.py    Zugangsschlüssel eingeben
+    ├── programmwahl.py  Bildbearbeitung wählen
+    └── aufraeumen.py    Schlagwörter zusammenlegen
 
-werkzeuge/icon.py        erzeugt die elf Icon-Dateien aus der Vorlage
-assets/                  Vorlage, erzeugte Icons, farben.md
+werkzeuge/   icon.py, lesbarkeit.py, probelauf.py, stapellauf.py,
+             kameras_nachziehen.py, farben_nachtragen.py,
+             zwillinge_zusammenfuehren.py, mehrzahl_zusammenlegen.py
+assets/      Vorlage, erzeugte Icons, farben.md
 ```
 
 ### Was am ersten Tag nachgesehen und nicht geraten wurde

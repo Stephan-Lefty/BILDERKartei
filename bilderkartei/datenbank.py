@@ -27,11 +27,10 @@ ist `Kartei` ein Kontextmanager und `schliessen()` kein Beiwerk.
 from __future__ import annotations
 
 import sqlite3
-from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from . import kameranamen
+from . import farbpruefung, kameranamen
 from pathlib import Path
 
 from . import pfade
@@ -464,7 +463,7 @@ class Kartei:
                 "DEFAULT 'modell'"
             )
         aus_datei = [de for de, _ in MONATE.values()]
-        aus_datei += ["farbig", "schwarzweiß"]
+        aus_datei += [de for de, _ in farbpruefung.FARBEN.values()]
         platzhalter = ",".join("?" * len(aus_datei))
         self.verbindung.execute(
             f"UPDATE bild_tag SET herkunft = 'datei' WHERE tag_id IN "  # noqa: S608
@@ -607,7 +606,7 @@ class Kartei:
                 for r in self.verbindung.execute(
                     "SELECT t.de FROM bild_tag bt JOIN tag t ON t.id = bt.tag_id "
                     "WHERE bt.bild_id = ? AND t.de IN ('farbig', ?)",
-                    (behalten, "schwarzweiß".casefold()),
+                    (behalten, farbpruefung.VERGLEICHSFORMEN[0]),
                 )
             }
             if len(eigene) > 1:
@@ -617,7 +616,7 @@ class Kartei:
                 vorher = self.verbindung.execute(
                     "SELECT t.de FROM bild_tag bt JOIN tag t ON t.id = bt.tag_id "
                     "WHERE bt.bild_id = ? AND t.de IN ('farbig', ?)",
-                    (aufgeben, "schwarzweiß".casefold()),
+                    (aufgeben, farbpruefung.VERGLEICHSFORMEN[0]),
                 ).fetchall()
                 for (name,) in vorher:
                     self.verbindung.execute(
@@ -1409,7 +1408,7 @@ class Kartei:
         # genau so steht es in der Vergleichsspalte. Mit dem ß
         # geschrieben traf der Vergleich nie, und die Farbe landete
         # bei den Aufnahmegeräten.
-        farben = {"schwarzweiß".casefold(), "farbig".casefold()}
+        farben = set(farbpruefung.VERGLEICHSFORMEN)
 
         jahre, monatsliste, geraete, farbliste, rest = [], [], [], [], []
         for zeile in reihen:
@@ -1522,15 +1521,3 @@ class Kartei:
             tags=z["tags"],
             kategorien=z["kategorien"],
         )
-
-
-def kurz_oeffnen(ort: Path | None = None) -> "Kartei":
-    """Für einzelne Abfragen: `with kurz_oeffnen() as kartei: ...`
-
-    Lag zuvor auf `contextlib.closing` – das ruft `close()`, die Kartei
-    heißt aber `schliessen()`. Jeder Aufruf endete deshalb beim
-    Verlassen des Blocks in einem `AttributeError`, und zwar erst dann:
-    Die Abfrage selbst lief durch, der Fehler kam nach dem Ergebnis.
-    `Kartei` ist längst selbst ein Kontextverwalter.
-    """
-    return Kartei.oeffnen(ort)

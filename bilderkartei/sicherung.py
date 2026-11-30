@@ -57,11 +57,6 @@ class Ergebnis:
     geprueft: bool
     entfernt: tuple[Path, ...] = ()
 
-    @property
-    def lesbar(self) -> str:
-        mb = self.bytes_gross / (1024 * 1024)
-        return f"{self.datei.name} ({mb:.1f} MB, {self.bilder} Bilder)"
-
 
 def _zeit_aus_name(datei: Path) -> datetime | None:
     """Den Zeitstempel aus dem Dateinamen lesen.

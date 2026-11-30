@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from bilderkartei import datenbank, sicherung, vorschau  # noqa: E402
+from bilderkartei import datenbank, farbpruefung, sicherung, vorschau  # noqa: E402
 
 # Eine MPO-Datei, die Pillow als JPEG liest, ist für diesen Zweck
 # unbedenklich; die Warnung je Bild macht die Ausgabe unlesbar.
@@ -61,10 +61,11 @@ def main(argumente: list[str] | None = None) -> int:
                 FROM bild b JOIN fundort f ON f.bild_id = b.id
                 WHERE b.id NOT IN (
                     SELECT bt.bild_id FROM bild_tag bt JOIN tag t ON t.id = bt.tag_id
-                    WHERE t.de IN ('farbig', 'schwarzweiß')
+                    WHERE t.de IN (?, ?)
                 )
                 GROUP BY b.id
-                """
+                """,
+                farbpruefung.VERGLEICHSFORMEN,
             )
         )
         if werte.grenze:

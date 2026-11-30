@@ -49,6 +49,22 @@ from pathlib import Path
 #: durch die Quantisierung knapp über null liegen.
 GRENZE_SAETTIGUNG = 3.0
 
+#: Die beiden Farbschlagwörter – deutsch, englisch.
+FARBEN = {
+    "unbunt": ("schwarzweiß", "black and white"),
+    "bunt": ("farbig", "colour"),
+}
+
+#: Dieselben in der Form, in der die Kartei vergleicht.
+#:
+#: Eine eigene Konstante, weil `casefold()` aus »schwarzweiß« ein
+#: »schwarzweiss« macht und genau das in der Spalte `de` steht. Wer
+#: in SQL mit dem ß schreibt, findet nichts – und bekommt kein
+#: Fehlersignal, sondern null Zeilen. Dieser Stolperstein hat in
+#: diesem Programm an vier Stellen zugeschlagen: bei der Farbe in der
+#: Geräteliste, zweimal beim Zählen und einmal in einem Test.
+VERGLEICHSFORMEN = tuple(de.casefold() for de, _ in FARBEN.values())
+
 #: Auf diese Kantenlänge wird vor dem Messen verkleinert. Die mittlere
 #: Sättigung ändert sich dadurch nicht nennenswert, die Rechenzeit
 #: schon: ein 6000er-Bild hat 36 Millionen Pixel, ein 200er 40 000.
@@ -111,4 +127,4 @@ def farb_tags(quelle: Path | bytes) -> list[tuple[str, str]]:
     unbunt = ist_schwarzweiss(quelle)
     if unbunt is None:
         return []
-    return [("schwarzweiß", "black and white")] if unbunt else [("farbig", "colour")]
+    return [FARBEN["unbunt"] if unbunt else FARBEN["bunt"]]

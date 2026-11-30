@@ -44,6 +44,12 @@ if [[ "${1:-}" == "--entfernen" ]]; then
     # hat das nur der Probelauf des Rückwegs; dieselbe Lehre wie bei
     # MailBurg, wo der Restore gebaut und nie benutzt wurde.
     rm -rf "$VENV"
+    # Der Zwischenspeicher der Vorschaubilder darf weg: Er ist jederzeit
+    # neu herstellbar und enthält nichts, was nicht auch im Archiv
+    # stünde. Ihn liegen zu lassen hieße, nach dem Entfernen tausende
+    # Dateien im Cache-Ordner zu hinterlassen, von denen niemand mehr
+    # weiß, wozu sie gehören.
+    rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/bilderkartei"
     rm -f  "$STARTER" "$MENUE/$KENNUNG.desktop" "$METADATEN/$KENNUNG.metainfo.xml"
     find "$SYMBOLE" -name "$KURZ.png" -delete 2>/dev/null || true
     command -v update-desktop-database >/dev/null && update-desktop-database "$MENUE" 2>/dev/null || true

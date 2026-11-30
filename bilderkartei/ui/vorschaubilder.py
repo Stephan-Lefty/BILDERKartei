@@ -194,9 +194,6 @@ class Speicher:
         while len(self._inhalt) > self._grenze:
             self._inhalt.popitem(last=False)
 
-    def leeren(self) -> None:
-        self._inhalt.clear()
-
 
 def platzhalter(kante: int = KANTE) -> QPixmap:
     """Das graue Feld, das steht, solange noch nichts erzeugt ist."""

@@ -606,6 +606,8 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
         "Genau: nur das Wort selbst. Ähnlich: auch längere Wörter, die es enthalten, und die Bildbeschreibungen.":
             "Exact: only the word itself. Similar: also longer words "
             "containing it, and the picture descriptions.",
+        "Starten Sie BILDERKartei danach neu – erst dann wird erneut nachgesehen.":
+            "Restart BILDERKartei afterwards – only then is it checked again.",
         # -- Knöpfe, die überall vorkommen -----------------------------
         "Abbrechen": "Cancel",
         "Weiter": "Continue",

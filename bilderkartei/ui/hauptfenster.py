@@ -572,6 +572,14 @@ class Hauptfenster(QMainWindow):
                 text += "\n\n" + _(
                     "(Dieser Befehl wurde auf diesem System nicht erprobt.)"
                 )
+            # Dass ein Neustart nötig ist, gehört dazu: Ob exiftool da
+            # ist, wird einmal beim Start nachgesehen und gemerkt. Ohne
+            # diesen Satz installiert jemand nach, sieht denselben
+            # Hinweis wieder und hält das Nachrüsten für gescheitert.
+            text += "\n\n" + _(
+                "Starten Sie BILDERKartei danach neu – erst dann wird "
+                "erneut nachgesehen."
+            )
         else:
             text += _("Bitte installieren Sie exiftool über Ihre Paketverwaltung.")
         QMessageBox.information(self, _("Ein Zusatzprogramm fehlt"), text)

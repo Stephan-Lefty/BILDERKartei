@@ -32,7 +32,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from bilderkartei import datenbank, dienst, mehrzahl, sicherung, zugang  # noqa: E402
-from bilderkartei import verschlagwortung as vw  # noqa: E402
 
 #: So viele Paare je Anfrage. Alle auf einmal wäre ein langer Text,
 #: und je länger er wird, desto eher fällt das Modell beim Schema

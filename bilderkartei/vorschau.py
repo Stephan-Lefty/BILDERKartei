@@ -95,10 +95,6 @@ class Vorschau:
     def medientyp(self) -> str:
         return "image/jpeg"
 
-    @property
-    def kilobytes(self) -> int:
-        return len(self.daten) // 1024
-
 
 def _verkleinern(bild: Image.Image, kante: int, deckeln: bool = True) -> Image.Image:
     """Auf die Zielkante bringen, Ausrichtung beachten, Farbraum klären.

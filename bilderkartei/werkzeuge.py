@@ -21,7 +21,6 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from functools import lru_cache
-from pathlib import Path
 
 #: Zeitgrenze für Aufrufe, die eine einzelne Datei betreffen.
 #: Großzügig, weil eine schlafende externe Platte Sekunden braucht,
@@ -127,22 +126,6 @@ def pfad_von(programm: str) -> str | None:
     return shutil.which(programm)
 
 
-def suche_zuruecksetzen() -> None:
-    """Den Zwischenspeicher der Programmsuche leeren.
-
-    Nach einem Nachrüsten muss erneut gesucht werden: Dass ein Programm
-    vorher fehlte, heißt nicht, dass es jetzt noch fehlt. Und »erledigt«
-    heißt nachgesehen, nicht geglaubt - ein Paketverwalter meldet auch dann
-    Erfolg, wenn er nichts zu tun fand.
-    """
-    pfad_von.cache_clear()
-
-
-def fehlende() -> list[Baustein]:
-    """Welche Bausteine fehlen – in der Reihenfolge der Dringlichkeit."""
-    return [b for b in BAUSTEINE if not b.da]
-
-
 def _startinfo():
     """Verhindert das schwarze Konsolenfenster unter Windows.
 
@@ -195,18 +178,3 @@ def exiftool(argumente: list[str], binaer: bool = False, zeitgrenze: int = ZEITG
     if ort is None:
         raise FileNotFoundError(EXIFTOOL.name)
     return ausfuehren([ort, *argumente], binaer=binaer, zeitgrenze=zeitgrenze)
-
-
-def version_von(programm: str) -> str | None:
-    """Die Fassungsnummer eines Fremdprogramms, für die Hilfe im Programm."""
-    ort = pfad_von(programm)
-    if ort is None:
-        return None
-    for schalter in ("-ver", "--version"):
-        try:
-            ergebnis = ausfuehren([ort, schalter], zeitgrenze=10)
-        except (OSError, subprocess.SubprocessError):
-            return None
-        if ergebnis.returncode == 0 and ergebnis.stdout.strip():
-            return ergebnis.stdout.strip().splitlines()[0]
-    return None
