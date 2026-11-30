@@ -36,6 +36,8 @@ places is tagged **once**, and paid for once.
 | **Raw files** | Canon, Nikon, Sony, Fuji, Olympus, Panasonic, Pentax, Leica, Samsung, Sigma, Hasselblad, Phase One, Epson, Kodak, Minolta, Mamiya, Leaf, GoPro and DNG |
 | **Detection** | The format is read from the file contents, not the extension. A `.jpg` that is really a PNG gets noticed |
 | **Two languages** | Every keyword is created as a pair. Searching for "mountain" finds the same pictures as "berge" |
+| **Free of charge** | Month, year, camera and "colour"/"black and white" come from the file itself – no request, no money |
+| **Correct by hand** | Add and remove tags on a picture. What you remove stays removed, even after another run |
 | **Your editor** | Opens in darktable, GIMP, RawTherapee, digiKam and others – optionally a separate one for raw files |
 | **Three systems** | Linux, Windows and macOS |
 
