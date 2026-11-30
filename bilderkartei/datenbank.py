@@ -1333,12 +1333,13 @@ class Kartei:
         bedingung = " AND ".join(
             "EXISTS (SELECT 1 FROM bild_tag bt JOIN tag t ON t.id = bt.tag_id "
             "        LEFT JOIN tag a ON a.haupt_id = t.id "
-            "        WHERE bt.bild_id = b.id AND (t.de = ? OR a.de = ?))"
+            "        WHERE bt.bild_id = b.id AND ("
+            "              t.de = ? OR t.en = ? OR a.de = ? OR a.en = ?))"
             for _ in sauber
         )
         werte: list = []
         for wort in sauber:
-            werte.extend((wort, wort))
+            werte.extend((wort, wort, wort, wort))
         return list(
             self.verbindung.execute(
                 "SELECT b.id, b.dateityp, b.ist_roh, b.beschreibung_de, "

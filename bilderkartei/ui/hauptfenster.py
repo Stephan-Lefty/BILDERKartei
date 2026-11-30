@@ -95,6 +95,10 @@ class Hauptfenster(QMainWindow):
         from .. import dienst as _dienst
         self.dienstwahl = _dienst.laden()
         self._gewaehlter_ordner = ""
+        # Beide von Anfang an da: »_suchen« fragt sie ab, und das
+        # geschieht auch beim ersten Tippen, bevor je ein Schlagwort
+        # angeklickt wurde.
+        self._gewaehlte_tags: list[str] = []
 
         self.setWindowTitle(PROGRAMM)
         self._bauen()
@@ -724,7 +728,20 @@ class Hauptfenster(QMainWindow):
             # Ein Suchbegriff gilt über alle Ordner – wer sucht, will
             # finden, nicht erst den richtigen Ordner anklicken.
             self._gewaehlter_ordner = ""
-            treffer = self.kartei.suchen_mehrere(teile, TREFFER_GRENZE)
+            # Angeklickt wird genau getroffen, getippt wird ungefähr.
+            #
+            # Beim Tippen ist die Teilstreffersuche richtig: Wer »wald«
+            # eingibt, meint oft auch »nadelwald«, und er sucht in
+            # Beschreibungen mit. Bei einem Klick in der Liste ist sie
+            # falsch – daneben steht eine Zahl, und die muss halten,
+            # was sie verspricht. »abblätternd (3)« zeigte 59 Bilder,
+            # weil »abblätternde farbe« und »abblätternder putz«
+            # mitkamen. Stephans Befund vom 30.11.2026.
+            if teile == self._gewaehlte_tags:
+                treffer = self.kartei.suchen_nach_tags(teile, TREFFER_GRENZE)
+            else:
+                self._gewaehlte_tags = []
+                treffer = self.kartei.suchen_mehrere(teile, TREFFER_GRENZE)
         elif self._gewaehlter_ordner:
             treffer = self.kartei.suchen_in_ordner(
                 self._gewaehlter_ordner, TREFFER_GRENZE

@@ -25,6 +25,7 @@ from bilderkartei import datenbank  # noqa: E402
 from bilderkartei.erkennung import Befund  # noqa: E402
 
 try:
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
 
     from bilderkartei.ui.hauptfenster import Hauptfenster
@@ -144,6 +145,89 @@ class SchlagwoerterAmBildTest(unittest.TestCase):
             self.fenster.kartei = datenbank.Kartei.oeffnen(
                 Path(self.ordner.name) / "k.sqlite"
             )
+
+
+@unittest.skipUnless(QT_DA, "PySide6 fehlt")
+class SuchwegeTest(unittest.TestCase):
+    """Angeklickt wird genau getroffen, getippt wird ungefähr.
+
+    Stephans Befund vom 30.11.2026: »abblätternd (3)« zeigte beim
+    Anklicken 59 Bilder – die Teilstreffersuche nahm »abblätternde
+    farbe« und »abblätternder putz« mit. Neben einem Schlagwort steht
+    eine Zahl, und die muss halten, was sie verspricht.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.anwendung = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.ordner = tempfile.TemporaryDirectory()
+        ort = Path(self.ordner.name) / "k.sqlite"
+        with datenbank.Kartei.oeffnen(ort) as kartei:
+            for nr, woerter in enumerate(
+                [["rost"], ["rost", "rostfleck"], ["rostfleck"], ["rostlaube"]], 1
+            ):
+                bild, _ = kartei.fundort_merken(
+                    Befund(Path(f"/a/{nr}.jpg"), nr, f"h{nr}", "JPEG", "JPG",
+                           True, False)
+                )
+                for wort in woerter:
+                    kartei.tag_hinzufuegen(bild, wort)
+        self.fenster = Hauptfenster(kartei_datei=ort)
+        self.fenster.show()
+        # Die Seitenleiste wird beim Aufbau verzögert gefüllt; der Test
+        # wartet nicht auf die Ereignisschleife, also hier von Hand.
+        self.fenster._schlagwoerter_laden()
+
+    def tearDown(self):
+        self.fenster.close()
+        self.fenster.kartei.schliessen()
+        self.fenster.deleteLater()
+        self.ordner.cleanup()
+
+    def _anklicken(self, wort: str) -> None:
+        liste = self.fenster.schlagwortliste
+        for i in range(liste.count()):
+            if liste.item(i).data(Qt.UserRole) == wort:
+                liste.setCurrentRow(i)
+                return
+        self.fail(f"»{wort}« steht nicht in der Liste")
+
+    def _zahl_in_der_liste(self, wort: str) -> int:
+        for _titel, zeilen in self.fenster.kartei.tags_fuer_leiste():
+            for zeile in zeilen:
+                if zeile["de"] == wort:
+                    return zeile["anzahl"]
+        self.fail(f"»{wort}« steht nicht in der Liste")
+
+    def test_angeklickt_trifft_genau_die_genannte_zahl(self):
+        self._anklicken("rost")
+        self.assertEqual(
+            self.fenster.bilderliste.count(), self._zahl_in_der_liste("rost")
+        )
+
+    def test_angeklickt_nimmt_keine_laengeren_woerter_mit(self):
+        self._anklicken("rost")
+        self.assertEqual(self.fenster.bilderliste.count(), 2)
+
+    def test_getippt_findet_weiterhin_teiltreffer(self):
+        """Wer tippt, tippt unvollständig – da ist das richtig."""
+        self.fenster.suchfeld.setText("rost")
+        self.fenster._suchen()
+        self.assertEqual(self.fenster.bilderliste.count(), 4)
+
+    def test_das_angeklickte_steht_im_suchfeld(self):
+        self._anklicken("rost")
+        self.assertEqual(self.fenster.suchfeld.text(), "rost")
+
+    def test_von_hand_geaendert_wird_wieder_ungefaehr_gesucht(self):
+        """Sonst bliebe die genaue Suche kleben, obwohl der Text nicht
+        mehr der angeklickte ist."""
+        self._anklicken("rost")
+        self.fenster.suchfeld.setText("rostf")
+        self.fenster._suchen()
+        self.assertEqual(self.fenster.bilderliste.count(), 2)
 
 
 if __name__ == "__main__":
