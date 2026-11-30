@@ -38,6 +38,7 @@ Aufnahme an fünf Stellen wird **einmal** verschlagwortet und einmal bezahlt.
 | **Zwei Sprachen** | Jedes Schlagwort entsteht als Paar. Wer »mountain« sucht, findet dieselben Bilder wie bei »berge« |
 | **Ohne Kosten** | Monat, Jahr, Kamera und »farbig«/»schwarzweiß« entstehen aus der Datei selbst – ohne Anfrage, ohne Geld |
 | **Selbst nachbessern** | Schlagwörter am Bild hinzufügen und wegnehmen. Was Sie entfernen, kommt bei keinem weiteren Durchlauf zurück |
+| **Hilfe im Programm** | Erklärt, was Geld kostet und was nicht, was ein Stapel ist und warum ein entferntes Schlagwort nicht zurückkommt |
 | **Ihr Programm** | Öffnen in darktable, GIMP, RawTherapee, digiKam und anderen – wahlweise ein eigenes für Rohdateien |
 | **Drei Systeme** | Linux, Windows und macOS |
 

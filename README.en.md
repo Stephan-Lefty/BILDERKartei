@@ -38,6 +38,7 @@ places is tagged **once**, and paid for once.
 | **Two languages** | Every keyword is created as a pair. Searching for "mountain" finds the same pictures as "berge" |
 | **Free of charge** | Month, year, camera and "colour"/"black and white" come from the file itself – no request, no money |
 | **Correct by hand** | Add and remove tags on a picture. What you remove stays removed, even after another run |
+| **Built-in help** | Explains what costs money and what does not, what a batch is, and why a removed keyword does not come back |
 | **Your editor** | Opens in darktable, GIMP, RawTherapee, digiKam and others – optionally a separate one for raw files |
 | **Three systems** | Linux, Windows and macOS |
 

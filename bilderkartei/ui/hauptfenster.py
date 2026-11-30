@@ -186,12 +186,37 @@ class Hauptfenster(QMainWindow):
         self.tat_programm.triggered.connect(self._programm_waehlen)
         leiste.addAction(self.tat_programm)
 
+        self.tat_hilfe = QAction(_("Hilfe"), self)
+        self.tat_hilfe.setShortcut(QKeySequence.HelpContents)
+        self.tat_hilfe.setToolTip(
+            _("Erklärt, was Geld kostet und was nicht – und wie gesucht wird")
+        )
+        self.tat_hilfe.triggered.connect(self._hilfe_zeigen)
+        leiste.addAction(self.tat_hilfe)
+
         self.tat_sprache = QAction(_("Sprache"), self)
         self.tat_sprache.setToolTip(
             _("Zwischen Deutsch und Englisch umschalten")
         )
         self.tat_sprache.triggered.connect(self._sprache_waehlen)
         leiste.addAction(self.tat_sprache)
+
+    @Slot()
+    def _hilfe_zeigen(self) -> None:
+        """Das Hilfefenster öffnen – oder nach vorn holen.
+
+        Ein zweiter Klick soll kein zweites Fenster aufmachen. Das
+        vorhandene wird hervorgeholt; wer die Hilfe geschlossen hat,
+        bekommt ein frisches.
+        """
+        from .hilfe import HilfeFenster
+
+        vorhanden = getattr(self, "_hilfe", None)
+        if vorhanden is None or not vorhanden.isVisible():
+            self._hilfe = HilfeFenster(self)
+        self._hilfe.show()
+        self._hilfe.raise_()
+        self._hilfe.activateWindow()
 
     @Slot()
     def _sprache_waehlen(self) -> None:

@@ -549,6 +549,10 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
             'You create the key itself on this page:',
         'Abgerechnet wird nach Verbrauch von Ihrem Guthaben – BILDERKartei zeigt vor jedem Lauf an, womit zu rechnen ist.':
             'You are billed by usage from your credit – BILDERKartei shows what to expect before every run.',
+        "Hilfe": "Help",
+        "Hilfe zu {programm}": "{programm} help",
+        "Erklärt, was Geld kostet und was nicht – und wie gesucht wird":
+            "Explains what costs money and what does not – and how to search",
         # -- Knöpfe, die überall vorkommen -----------------------------
         "Abbrechen": "Cancel",
         "Weiter": "Continue",

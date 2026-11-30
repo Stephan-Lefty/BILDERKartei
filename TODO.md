@@ -58,12 +58,6 @@ dann exportieren. Dreitausend ungeputzte Begriffe mit `gebirge` neben
 
 ## Offen und noch nicht entschieden
 
-- **Es gibt keine Hilfe im Programm.** Nur README und Docstrings – wer
-  im Programm nicht weiterkommt, klickt aber auf »Hilfe« und nicht auf
-  GitHub. Zu erklären wären mindestens: welche Schlagwörter nichts
-  kosten (Monat, Jahr, Kamera, farbig/schwarzweiß), dass Entferntes
-  nicht zurückkommt, und was ein Stapel ist.
-
 - **Der Stapelweg ist nie gegen die echte API gelaufen.** Der
   Einzelweg seit dem 29.11. schon. Die sechs Pakete à 1000 sind damit
   weiterhin nur gegen nachgebaute Antworten geprüft.
