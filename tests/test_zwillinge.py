@@ -97,3 +97,58 @@ class GruppenTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ZyklischeNummernTest(unittest.TestCase):
+    """Drohnen und Kameras nummerieren zyklisch.
+
+    »DJI_0257« liegt in Stephans Archiv zweimal: einmal von 2026,
+    einmal von 2025. Unter einem Namen können also mehrere Fotos
+    stecken **und** echte Paare.
+    """
+
+    def setUp(self):
+        self.ordner = tempfile.TemporaryDirectory()
+        self.kartei = datenbank.Kartei.oeffnen(Path(self.ordner.name) / "k.sqlite")
+        self.zaehler = 0
+
+    def tearDown(self):
+        self.kartei.schliessen()
+        self.ordner.cleanup()
+
+    def _bild(self, pfad: str, zeit: str, roh: bool = False):
+        self.zaehler += 1
+        kennung, _ = self.kartei.fundort_merken(
+            Befund(Path(pfad), self.zaehler * 100, f"h{self.zaehler}",
+                   "DNG" if roh else "JPEG", "DNG" if roh else "JPG",
+                   True, roh, aufnahme_zeit=zeit)
+        )
+        return kennung
+
+    def test_das_echte_paar_wird_trotzdem_gefunden(self):
+        """Der Befund vom 30.11.2026: 19 Stämme blieben getrennt.
+
+        Der erste Entwurf verwarf die ganze Gruppe, sobald zwei
+        Aufnahmezeiten darin vorkamen – und übersah dabei das Paar
+        aus Rohdatei und JPEG desselben Moments.
+        """
+        alt = self._bild("/a/2026/DJI_0257.JPG", "2026-07-25 12:30:59")
+        dng = self._bild("/a/2025/DJI_0257.DNG", "2025-05-30 18:59:45", roh=True)
+        jpg = self._bild("/a/2025/DJI_0257.JPG", "2025-05-30 18:59:45")
+
+        gruppen = gruppen_finden(self.kartei)
+        self.assertEqual(len(gruppen), 1, "genau ein Paar")
+        kennungen = {e["id"] for e in gruppen[0]}
+        self.assertEqual(kennungen, {dng, jpg})
+        self.assertNotIn(alt, kennungen, "das Foto von 2026 bleibt eigenständig")
+
+    def test_das_jpeg_bleibt_auch_hier_vorn(self):
+        self._bild("/a/2026/DJI_0257.JPG", "2026-07-25 12:30:59")
+        self._bild("/a/2025/DJI_0257.DNG", "2025-05-30 18:59:45", roh=True)
+        self._bild("/a/2025/DJI_0257.JPG", "2025-05-30 18:59:45")
+        self.assertFalse(gruppen_finden(self.kartei)[0][0]["ist_roh"])
+
+    def test_drei_verschiedene_zeiten_ergeben_keine_gruppe(self):
+        for jahr in ("2024", "2025", "2026"):
+            self._bild(f"/a/{jahr}/DJI_0257.JPG", f"{jahr}-05-30 18:59:45")
+        self.assertEqual(gruppen_finden(self.kartei), [])

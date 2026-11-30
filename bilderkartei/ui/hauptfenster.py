@@ -244,6 +244,26 @@ class Hauptfenster(QMainWindow):
         self.bilderliste.setMovement(QListWidget.Static)
         self.bilderliste.setSpacing(zeichen_breit(self, ENG))
         self.bilderliste.setUniformItemSizes(True)
+        # Eine feste Rasterzelle, in der das Bild zentriert sitzt.
+        #
+        # Ohne sie richtet sich jede Kachel nach ihrem Bild: Ein
+        # Hochformat ragt hoch, ein Querformat bleibt flach, und die
+        # Dateinamen stehen in einer Zeile auf drei verschiedenen
+        # Höhen. `setUniformItemSizes` allein genügt nicht – das ist
+        # für Qt ein Optimierungsversprechen, keine Vorgabe.
+        #
+        # Die Höhe ist gerechnet, nicht geraten: Bildkante plus zwei
+        # Textzeilen plus Abstand. Zwei Zeilen, weil der Dateiname
+        # umbrochen wird statt abgeschnitten zu werden – »IMG_2025…«
+        # unterscheidet sonst nichts von »IMG_2025…«.
+        self.bilderliste.setGridSize(
+            QSize(
+                vorschaubilder.KANTE + zeichen_breit(self, WEIT),
+                vorschaubilder.KANTE + zeilen_hoch(self, 2)
+                + zeichen_breit(self, NORMAL),
+            )
+        )
+        self.bilderliste.setWordWrap(True)
         self.bilderliste.setSelectionMode(QAbstractItemView.SingleSelection)
         self.bilderliste.currentItemChanged.connect(self._bild_gewaehlt)
         self.bilderliste.itemActivated.connect(self._gross_ansehen)

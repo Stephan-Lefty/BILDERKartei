@@ -64,7 +64,27 @@ def gruppen_finden(kartei: datenbank.Kartei) -> list[list[dict]]:
         zeiten = {e["aufnahme_zeit"] for e in eintraege if e["aufnahme_zeit"]}
         if len(zeiten) > 1:
             # Verschiedene Aufnahmezeiten heißt: verschiedene Fotos,
-            # die zufällig gleich heißen. Finger weg.
+            # die zufällig gleich heißen – Drohnen und Kameras
+            # nummerieren zyklisch, »DJI_0257« gibt es in diesem
+            # Archiv zweimal.
+            #
+            # **Die Gruppe deshalb ganz zu verwerfen wäre zu grob.**
+            # Genau das tat der erste Entwurf, und 19 Stämme blieben
+            # getrennt: Unter dem Namen lagen drei Dateien, und zwei
+            # davon – die Rohdatei und ihr JPEG aus demselben Moment –
+            # gehörten sehr wohl zusammen. Also nach Aufnahmezeit
+            # weiter unterteilen statt aufzugeben.
+            for zeit in zeiten:
+                teil = [e for e in eintraege if e["aufnahme_zeit"] == zeit]
+                if len(teil) > 1:
+                    teil.sort(
+                        key=lambda e: (
+                            bool(e["ist_roh"]),
+                            e["verschlagwortet"] is None,
+                            e["id"],
+                        )
+                    )
+                    gruppen.append(teil)
             continue
         # Das JPEG nach vorn, darunter das schon verschlagwortete –
         # dessen Beschreibung hat der Anwender womöglich schon gelesen.

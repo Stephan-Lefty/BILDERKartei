@@ -20,8 +20,8 @@ import hashlib
 from collections import OrderedDict
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QSize, QThread, Signal
-from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtCore import QObject, QSize, Qt, QThread, Signal
+from PySide6.QtGui import QPainter, QImage, QPixmap
 
 from .. import pfade, vorschau
 
@@ -89,7 +89,7 @@ class Werkstatt(QThread):
         if ablage.is_file():
             bild = QImage(str(ablage))
             if not bild.isNull():
-                return bild
+                return auf_quadrat(bild)
         try:
             klein = vorschau.erzeugen(auftrag.pfad, auftrag.ist_roh, kante=KANTE * 2)
         except (vorschau.KeineVorschau, OSError):
@@ -106,7 +106,40 @@ class Werkstatt(QThread):
             # Kein Platz oder keine Rechte: Dann eben jedes Mal neu
             # erzeugen. Das ist langsamer, aber kein Fehler.
             pass
+        return auf_quadrat(bild)
+
+
+def auf_quadrat(bild: QImage, kante: int = KANTE * 2) -> QImage:
+    """Das Bild mittig auf eine quadratische, durchsichtige Fläche legen.
+
+    Ohne das richtet sich jede Kachel nach ihrem Bild, und die
+    Dateinamen stehen in einer Zeile auf drei verschiedenen Höhen:
+    Qt setzt den Text unmittelbar unter das Symbol, und ein
+    Hochformat reicht tiefer als ein Querformat. Eine feste
+    Rasterzelle allein behebt das nicht – sie macht die Zellen gleich
+    groß, nicht den Text bündig.
+
+    Das Seitenverhältnis bleibt unangetastet; es entsteht nur Luft an
+    den Seiten oder oben und unten. Durchsichtig und nicht weiß,
+    damit es bei einem dunklen Erscheinungsbild nicht leuchtet.
+    """
+    if bild.isNull():
         return bild
+    passend = bild.scaled(
+        kante, kante, Qt.KeepAspectRatio, Qt.SmoothTransformation
+    )
+    if passend.width() == passend.height() == kante:
+        return passend
+    flaeche = QImage(kante, kante, QImage.Format_ARGB32)
+    flaeche.fill(Qt.transparent)
+    maler = QPainter(flaeche)
+    maler.drawImage(
+        (kante - passend.width()) // 2,
+        (kante - passend.height()) // 2,
+        passend,
+    )
+    maler.end()
+    return flaeche
 
 
 def _ablage_fuer(pfad: Path) -> Path:
