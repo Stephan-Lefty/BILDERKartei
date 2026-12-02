@@ -287,19 +287,37 @@ class Hauptfenster(QMainWindow):
         lage.addWidget(self.ordnerliste)
 
         lage.addWidget(Ueberschrift(_("Schlagwörter")))
+
+        # Ein Feld, um die Liste einzuengen – nicht um zu suchen.
+        #
+        # Bei 1477 Schlagwörtern ist Scrollen keine Bedienung mehr.
+        # Stephans Vorgabe vom 01.12.2026: tippen, auswählen, und das
+        # Wort landet oben in der Suche; dann das nächste, »so werden
+        # es dann Step by Step immer weniger Bilder«.
+        self.schlagwortfilter = Eingabefeld()
+        self.schlagwortfilter.setPlaceholderText(_("Liste einengen …"))
+        self.schlagwortfilter.setToolTip(
+            _("Zeigt nur Schlagwörter, die das Eingetippte enthalten. "
+              "Sucht noch nichts – dafür das Schlagwort anklicken.")
+        )
+        self.schlagwortfilter.textChanged.connect(self._schlagwortfilter_anwenden)
+        lage.addWidget(self.schlagwortfilter)
+
         self.schlagwortliste = QListWidget()
         self.schlagwortliste.setAlternatingRowColors(True)
-        # Mehrfachauswahl: Monat und Jahr sind getrennte Schlagwörter,
-        # und sie zu kombinieren ist der häufigste Fall überhaupt.
-        # Mit nur einem Suchfeld ginge das nicht.
-        self.schlagwortliste.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        # MultiSelection und nicht ExtendedSelection: Ein Klick schaltet
+        # ein Schlagwort an oder aus, ohne Strg. Das ist der Unterschied
+        # zwischen »Step by Step eingrenzen« und »jedes Mal die
+        # Tastatur zu Hilfe nehmen« – und beim Einengen der Liste wäre
+        # Strg doppelt lästig, weil zwischen zwei Klicks getippt wird.
+        self.schlagwortliste.setSelectionMode(QAbstractItemView.MultiSelection)
         self.schlagwortliste.itemSelectionChanged.connect(self._schlagwoerter_gewaehlt)
         lage.addWidget(self.schlagwortliste)
 
         hinweis = Fliesstext(
-            _("Anklicken zum Suchen. Mehrere mit Strg – dann werden nur "
-              "Bilder gezeigt, die alle tragen, etwa »oktober« und "
-              "»2026«."),
+            _("Anklicken zum Suchen, noch einmal klicken zum Abwählen. "
+              "Mehrere ergeben zusammen weniger Bilder – gezeigt wird, "
+              "was alle trägt, etwa »oktober« und »2026«."),
             leise=True,
         )
         lage.addWidget(hinweis)
@@ -700,6 +718,11 @@ class Hauptfenster(QMainWindow):
                 eintrag.setSelected(zeile["de"] in vorher)
                 self.schlagwortliste.addItem(eintrag)
         self.schlagwortliste.blockSignals(False)
+        # Der Filter gilt weiter: Die Liste wird nach jeder Änderung
+        # neu aufgebaut, und ohne das stünden plötzlich wieder alle
+        # 1477 Einträge da.
+        if getattr(self, "schlagwortfilter", None) is not None:
+            self._schlagwortfilter_anwenden(self.schlagwortfilter.text())
 
     # -- Ordner einlesen ---------------------------------------------------
 
@@ -913,6 +936,37 @@ class Hauptfenster(QMainWindow):
         aktuell = self.bilderliste.currentItem()
         if aktuell is not None and aktuell.data(BILD_ID) == bild_id:
             self._grossbild_setzen(pixmap)
+
+    @Slot(str)
+    def _schlagwortfilter_anwenden(self, text: str = "") -> None:
+        """Nur die Schlagwörter zeigen, die das Eingetippte enthalten.
+
+        Ausgeblendet wird, nicht gelöscht: Ein bereits gewähltes
+        Schlagwort bleibt gewählt, auch wenn es gerade nicht zu sehen
+        ist. Sonst verlöre man beim Eintippen des zweiten Begriffs den
+        ersten – und genau das Nacheinander ist der Zweck.
+
+        Die Gruppenüberschriften verschwinden mit, sobald unter ihnen
+        nichts mehr steht; eine Überschrift ohne Inhalt sieht aus wie
+        ein leerer Abschnitt.
+        """
+        gesucht = text.strip().casefold()
+        liste = self.schlagwortliste
+        sichtbar_in_gruppe = 0
+        letzte_ueberschrift = None
+        for i in range(liste.count()):
+            eintrag = liste.item(i)
+            if eintrag.data(Qt.UserRole) is None:
+                if letzte_ueberschrift is not None:
+                    letzte_ueberschrift.setHidden(sichtbar_in_gruppe == 0)
+                letzte_ueberschrift = eintrag
+                sichtbar_in_gruppe = 0
+                continue
+            passt = not gesucht or gesucht in eintrag.text().casefold()
+            eintrag.setHidden(not passt)
+            sichtbar_in_gruppe += int(passt)
+        if letzte_ueberschrift is not None:
+            letzte_ueberschrift.setHidden(sichtbar_in_gruppe == 0)
 
     @Slot()
     def _schlagwoerter_gewaehlt(self) -> None:

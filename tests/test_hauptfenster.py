@@ -335,3 +335,120 @@ class OeffnenMitTest(unittest.TestCase):
         self.fenster.bilderliste.addItem(eintrag)
         self.fenster.bilderliste.setCurrentRow(0)
         self.assertIn("darktable", self.fenster.knopf_oeffnen.text())
+
+
+@unittest.skipUnless(QT_DA, "PySide6 fehlt")
+class SchlagwortfilterTest(unittest.TestCase):
+    """Die Liste einengen, um Schritt für Schritt einzugrenzen.
+
+    Stephans Vorgabe vom 01.12.2026: »Wenn wir so viele Schlagworte
+    haben, dann müsste ich ein Suchfeld für Schlagworte haben und die
+    dann dort auswählen, damit Sie oben in die Suche eingefügt werden.
+    So werden es dann Step by Step immer weniger Bilder.«
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.anwendung = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.ordner = tempfile.TemporaryDirectory()
+        ort = Path(self.ordner.name) / "k.sqlite"
+        with datenbank.Kartei.oeffnen(ort) as kartei:
+            for nr, woerter in enumerate(
+                [["wald", "schnee"], ["wald"], ["nadelwald"], ["wiese"]], 1
+            ):
+                bild, _ = kartei.fundort_merken(
+                    Befund(Path(f"/a/{nr}.jpg"), nr, f"h{nr}", "JPEG", "JPG",
+                           True, False)
+                )
+                for wort in woerter:
+                    kartei.tag_hinzufuegen(bild, wort)
+        self.fenster = Hauptfenster(kartei_datei=ort)
+        self.fenster.show()
+        self.fenster._schlagwoerter_laden()
+
+    def tearDown(self):
+        self.fenster.close()
+        self.fenster.kartei.schliessen()
+        self.fenster.deleteLater()
+        self.ordner.cleanup()
+
+    def _sichtbar(self) -> list[str]:
+        liste = self.fenster.schlagwortliste
+        return [
+            liste.item(i).data(Qt.UserRole)
+            for i in range(liste.count())
+            if not liste.item(i).isHidden() and liste.item(i).data(Qt.UserRole)
+        ]
+
+    def _waehlen(self, wort: str) -> None:
+        liste = self.fenster.schlagwortliste
+        for i in range(liste.count()):
+            if liste.item(i).data(Qt.UserRole) == wort:
+                liste.item(i).setSelected(True)
+                return
+        self.fail(f"»{wort}« steht nicht in der Liste")
+
+    def test_der_filter_engt_die_liste_ein(self):
+        self.fenster.schlagwortfilter.setText("wald")
+        self.assertEqual(sorted(self._sichtbar()), ["nadelwald", "wald"])
+
+    def test_der_filter_sucht_noch_nichts(self):
+        """Erst der Klick sucht – sonst spränge die Trefferliste bei
+        jedem Tastendruck."""
+        vorher = self.fenster.bilderliste.count()
+        self.fenster.schlagwortfilter.setText("wald")
+        self.assertEqual(self.fenster.bilderliste.count(), vorher)
+        self.assertEqual(self.fenster.suchfeld.text(), "")
+
+    def test_schritt_fuer_schritt_eingrenzen(self):
+        """Der eigentliche Zweck: zwei Begriffe nacheinander, und die
+        Trefferzahl sinkt."""
+        self.fenster.schlagwortfilter.setText("wald")
+        self._waehlen("wald")
+        nach_einem = self.fenster.bilderliste.count()
+        self.fenster.schlagwortfilter.setText("schnee")
+        self._waehlen("schnee")
+        self.assertEqual(self.fenster.suchfeld.text(), "wald, schnee")
+        self.assertLess(self.fenster.bilderliste.count(), nach_einem)
+
+    def test_gewaehltes_bleibt_gewaehlt_wenn_der_filter_es_ausblendet(self):
+        """Sonst verlöre man beim Eintippen des zweiten Begriffs den
+        ersten – und genau das Nacheinander ist der Zweck."""
+        self._waehlen("wald")
+        self.fenster.schlagwortfilter.setText("schnee")
+        self.assertIn("wald", self.fenster._gewaehlte_tags)
+
+    def test_ein_zweiter_klick_waehlt_wieder_ab(self):
+        """Ohne Strg – zwischen zwei Klicks wird getippt."""
+        self._waehlen("wald")
+        self.assertIn("wald", self.fenster._gewaehlte_tags)
+        liste = self.fenster.schlagwortliste
+        for i in range(liste.count()):
+            if liste.item(i).data(Qt.UserRole) == "wald":
+                liste.item(i).setSelected(False)
+        self.assertNotIn("wald", self.fenster._gewaehlte_tags)
+
+    def test_leerer_filter_zeigt_wieder_alles(self):
+        self.fenster.schlagwortfilter.setText("wald")
+        self.fenster.schlagwortfilter.setText("")
+        self.assertIn("wiese", self._sichtbar())
+
+    def test_ueberschrift_ohne_inhalt_verschwindet(self):
+        """Eine Gruppenüberschrift über einer leeren Gruppe sieht aus
+        wie ein Fehler."""
+        self.fenster.schlagwortfilter.setText("wald")
+        liste = self.fenster.schlagwortliste
+        sichtbare_kopfzeilen = [
+            liste.item(i).text()
+            for i in range(liste.count())
+            if not liste.item(i).isHidden() and liste.item(i).data(Qt.UserRole) is None
+        ]
+        self.assertEqual(sichtbare_kopfzeilen, ["— Schlagwörter —"])
+
+    def test_der_filter_ueberlebt_den_neuaufbau_der_liste(self):
+        """Die Liste wird nach jeder Änderung neu gefüllt."""
+        self.fenster.schlagwortfilter.setText("wald")
+        self.fenster._schlagwoerter_laden()
+        self.assertEqual(sorted(self._sichtbar()), ["nadelwald", "wald"])

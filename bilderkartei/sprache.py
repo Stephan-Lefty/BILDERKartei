@@ -608,6 +608,14 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
             "containing it, and the picture descriptions.",
         "Starten Sie BILDERKartei danach neu – erst dann wird erneut nachgesehen.":
             "Restart BILDERKartei afterwards – only then is it checked again.",
+        "Liste einengen …": "Narrow the list …",
+        "Zeigt nur Schlagwörter, die das Eingetippte enthalten. Sucht noch nichts – dafür das Schlagwort anklicken.":
+            "Shows only keywords containing what you type. Does not search "
+            "yet – click the keyword for that.",
+        "Anklicken zum Suchen, noch einmal klicken zum Abwählen. Mehrere ergeben zusammen weniger Bilder – gezeigt wird, was alle trägt, etwa »oktober« und »2026«.":
+            "Click to search, click again to deselect. Several together give "
+            "fewer pictures – shown is what carries all of them, for instance "
+            "“october” and “2026”.",
         # -- Knöpfe, die überall vorkommen -----------------------------
         "Abbrechen": "Cancel",
         "Weiter": "Continue",
