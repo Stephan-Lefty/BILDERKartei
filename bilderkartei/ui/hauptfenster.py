@@ -806,6 +806,65 @@ class Hauptfenster(QMainWindow):
         self._ordner_laden()
         self._schlagwoerter_laden()
         self._suchen()
+        self._lesebilanz_melden(bilanz)
+
+    def _lesebilanz_melden(self, bilanz: Bilanz) -> None:
+        """Nach dem Aufnehmen sagen, was da ist – und den Weg anbieten.
+
+        Stephans Vorgabe vom 02.12.2026: *»Wenn die ersten Schritte
+        erledigt sind, dann sollte ein Popup Fenster aufgehen, das die
+        Arbeit erledigt ist und jetzt das Verschlagworten ausgeführt
+        werden kann.«* Die Statuszeile allein reichte nicht: Sie
+        verschwindet nach zehn Sekunden, und der nächste Schritt steht
+        in einer Werkzeugleiste, von der niemand weiß, dass er jetzt
+        dran ist.
+
+        **Nur wenn etwas dazugekommen ist.** Ein erneuter Durchlauf
+        über bekannte Ordner findet meist nichts Neues; ein Fenster,
+        das dann »nichts gefunden« meldet und weggeklickt werden will,
+        wäre eine Strafe fürs Nachsehen. Abgebrochene Läufe melden
+        ebenfalls nichts – dort hat der Anwender selbst entschieden.
+
+        Eigene Methode und kein Dialog mitten im Signalhandler: So
+        lässt sie sich im Test ersetzen, ohne dass ein Fenster
+        aufgeht und auf einen Klick wartet.
+        """
+        if bilanz.abgebrochen or not bilanz.neu:
+            return
+
+        offen = len(self.kartei.offene_bilder())
+        text = [bilanz.als_satz()]
+        if offen:
+            text.append(
+                _("{zahl} Bilder warten auf ihre Schlagwörter.").format(zahl=offen)
+                if offen != 1
+                else _("Ein Bild wartet auf seine Schlagwörter.")
+            )
+            text.append(
+                _("Jahr, Monat und Aufnahmegerät stehen schon drin – die "
+                  "kosten nichts. Was auf den Bildern zu sehen ist, muss "
+                  "die Bilderkennung ansehen. Was das kostet, erfahren Sie "
+                  "vorher.")
+            )
+
+        kasten = QMessageBox(self)
+        kasten.setWindowTitle(_("Der Ordner ist aufgenommen"))
+        kasten.setIcon(QMessageBox.Information)
+        kasten.setText("\n\n".join(text))
+        if not offen:
+            kasten.setStandardButtons(QMessageBox.Ok)
+            kasten.exec()
+            return
+
+        # »Jetzt verschlagworten« ist die Vorgabe, aber nicht der
+        # einzige Weg: Wer erst sehen will, was aufgenommen wurde,
+        # kommt über die Werkzeugleiste jederzeit hierher zurück.
+        los = kasten.addButton(_("Jetzt verschlagworten"), QMessageBox.AcceptRole)
+        kasten.addButton(_("Später"), QMessageBox.RejectRole)
+        kasten.setDefaultButton(los)
+        kasten.exec()
+        if kasten.clickedButton() is los:
+            self._verschlagworten()
 
     @Slot(str)
     def _lesen_gescheitert(self, grund: str) -> None:
@@ -1481,6 +1540,54 @@ class Hauptfenster(QMainWindow):
                 + "\n\n"
                 + "\n".join(bilanz.gruende[:10]),
             )
+        self._verschlagwortung_melden(bilanz)
+
+    def _verschlagwortung_melden(self, bilanz: Verschlagwortungsbilanz) -> None:
+        """Nach dem Verschlagworten sagen, dass es durch ist.
+
+        Stephans Vorgabe vom 02.12.2026. Der Grund ist derselbe wie
+        beim Aufnehmen, nur dringlicher: Ein Lauf über tausend Bilder
+        dauert, und wer in der Zwischenzeit etwas anderes tut, soll
+        nicht raten müssen, ob das Programm noch arbeitet. Die
+        Statuszeile nimmt die Antwort nach fünfzehn Sekunden wieder
+        zurück.
+
+        Gesagt wird dabei auch, dass **nichts mehr zu tun ist** – die
+        Schlagwörter stehen in der Kartei, gesucht wird kostenlos. Bei
+        einem Lauf, der Geld gekostet hat, ist das die Auskunft, auf
+        die es ankommt.
+        """
+        if bilanz.laeuft_noch or bilanz.gesamt == 0:
+            return
+
+        text = [bilanz.als_satz()]
+        offen = len(self.kartei.offene_bilder())
+        if bilanz.abgebrochen:
+            text.append(
+                _("Was bis zum Anhalten fertig wurde, steht in der Kartei "
+                  "und ist bezahlt. Es geht nicht verloren.")
+            )
+        if offen:
+            text.append(
+                _("{zahl} Bilder sind noch offen.").format(zahl=offen)
+            )
+        else:
+            text.append(
+                _("Damit ist alles verschlagwortet. Mehr ist nicht zu tun: "
+                  "Die Schlagwörter stehen in der Kartei, Suchen und "
+                  "Blättern kosten nie etwas.")
+            )
+
+        # Eine Instanz und nicht QMessageBox.information(): Die
+        # statische Fassung baut das Fenster selbst und führt es selbst
+        # aus. Beim Nachsehen, wie der Kasten aussieht, hing der Lauf
+        # genau deshalb drei Minuten – nichts konnte ihn abfangen.
+        kasten = QMessageBox(self)
+        kasten.setWindowTitle(_("Das Verschlagworten ist durch"))
+        kasten.setIcon(QMessageBox.Information)
+        kasten.setText("\n\n".join(text))
+        kasten.setStandardButtons(QMessageBox.Ok)
+        kasten.exec()
 
     # -- Schlagwörter aufräumen --------------------------------------------
 

@@ -28,6 +28,7 @@ try:
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
 
+    from bilderkartei.ui.arbeit import Bilanz, Verschlagwortungsbilanz
     from bilderkartei.ui.hauptfenster import Hauptfenster
 
     QT_DA = True
@@ -452,3 +453,79 @@ class SchlagwortfilterTest(unittest.TestCase):
         self.fenster.schlagwortfilter.setText("wald")
         self.fenster._schlagwoerter_laden()
         self.assertEqual(sorted(self._sichtbar()), ["nadelwald", "wald"])
+
+
+@unittest.skipUnless(QT_DA, "PySide6 fehlt")
+class MeldungNachDemLaufTest(unittest.TestCase):
+    """Stephans Vorgabe vom 02.12.2026: nach dem Aufnehmen und nach dem
+    Verschlagworten soll ein Fenster sagen, dass es durch ist.
+
+    Geprüft wird vor allem, wann **keines** aufgeht. Ein Fenster, das
+    nach jedem erfolglosen Nachsehen erscheint, erzieht dazu, es
+    ungelesen wegzuklicken – und dann ist es auch dann wertlos, wenn
+    es etwas zu sagen hat.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.anwendung = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.ordner = tempfile.TemporaryDirectory()
+        ort = Path(self.ordner.name) / "k.sqlite"
+        with datenbank.Kartei.oeffnen(ort) as kartei:
+            kartei.fundort_merken(
+                Befund(Path("/a/1.jpg"), 1, "h1", "JPEG", "JPG", True, False)
+            )
+        self.fenster = Hauptfenster(kartei_datei=ort)
+        # Den Dialog abfangen: Ein echtes Fenster wartet auf einen
+        # Klick, und ein Testlauf klickt nicht.
+        self.gezeigt = []
+        self.fenster._lesebilanz_melden = self.gezeigt.append
+        self.fenster._verschlagwortung_melden = self.gezeigt.append
+
+    def tearDown(self):
+        self.fenster.close()
+        self.fenster.kartei.schliessen()
+        self.ordner.cleanup()
+
+    def test_nach_dem_aufnehmen_wird_gemeldet(self):
+        self.fenster._lesen_fertig(Bilanz(gefunden=12, neu=12))
+        self.assertEqual(len(self.gezeigt), 1)
+
+    def test_ohne_neue_bilder_keine_meldung(self):
+        """»Erneut durchsehen« findet meist nichts – das ist kein Anlass."""
+        self.fenster._lesebilanz_melden = Hauptfenster._lesebilanz_melden.__get__(
+            self.fenster
+        )
+        # Läuft durch bis zum Dialog; gäbe es einen, bliebe der Test hängen.
+        self.fenster._lesen_fertig(Bilanz(gefunden=12, neu=0, wiedergesehen=12))
+
+    def test_abgebrochenes_aufnehmen_meldet_nicht(self):
+        self.fenster._lesebilanz_melden = Hauptfenster._lesebilanz_melden.__get__(
+            self.fenster
+        )
+        self.fenster._lesen_fertig(Bilanz(gefunden=5, neu=5, abgebrochen=True))
+
+    def test_nach_dem_verschlagworten_wird_gemeldet(self):
+        self.fenster._beschriften_fertig(
+            Verschlagwortungsbilanz(gesamt=3, fertig=3, kosten=0.01)
+        )
+        self.assertEqual(len(self.gezeigt), 1)
+
+    def test_ein_laufender_stapel_ist_nicht_fertig(self):
+        """Der Stapel meldet sich zwischendurch – das ist kein Ende."""
+        self.fenster._verschlagwortung_melden = (
+            Hauptfenster._verschlagwortung_melden.__get__(self.fenster)
+        )
+        self.fenster._beschriften_fertig(
+            Verschlagwortungsbilanz(
+                gesamt=3, laeuft_noch=True, stand_text="noch unterwegs"
+            )
+        )
+
+    def test_ohne_arbeit_keine_meldung(self):
+        self.fenster._verschlagwortung_melden = (
+            Hauptfenster._verschlagwortung_melden.__get__(self.fenster)
+        )
+        self.fenster._beschriften_fertig(Verschlagwortungsbilanz(gesamt=0))

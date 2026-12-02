@@ -164,6 +164,32 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
         "Suchen": "Search",
         "Wonach suchen Sie? Mehreres mit Komma: oktober, 2026":
             "What are you looking for? Several with commas: october, 2026",
+        # -- Nach dem Aufnehmen und nach dem Verschlagworten -----------
+        "Der Ordner ist aufgenommen": "The folder has been added",
+        "{zahl} Bilder warten auf ihre Schlagwörter.":
+            "{zahl} pictures are waiting for their keywords.",
+        "Ein Bild wartet auf seine Schlagwörter.":
+            "One picture is waiting for its keywords.",
+        "Jahr, Monat und Aufnahmegerät stehen schon drin – die kosten "
+        "nichts. Was auf den Bildern zu sehen ist, muss die Bilderkennung "
+        "ansehen. Was das kostet, erfahren Sie vorher.":
+            "Year, month and camera are in already – those are free. What "
+            "can be seen in the pictures has to be looked at by image "
+            "recognition. You will be told the cost beforehand.",
+        "Jetzt verschlagworten": "Add keywords now",
+        "Später": "Later",
+        "Das Verschlagworten ist durch": "The keywording is done",
+        "Was bis zum Anhalten fertig wurde, steht in der Kartei und ist "
+        "bezahlt. Es geht nicht verloren.":
+            "Whatever was finished before the stop is in the catalogue and "
+            "has been paid for. None of it is lost.",
+        "{zahl} Bilder sind noch offen.": "{zahl} pictures are still open.",
+        "Damit ist alles verschlagwortet. Mehr ist nicht zu tun: Die "
+        "Schlagwörter stehen in der Kartei, Suchen und Blättern kosten nie "
+        "etwas.":
+            "That is everything keyworded. There is nothing more to do: the "
+            "keywords are in the catalogue, and searching and browsing never "
+            "cost anything.",
         # -- Einzelbild ------------------------------------------------
         "Groß ansehen": "View large",
         "Bild öffnen": "Open picture",
