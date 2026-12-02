@@ -71,6 +71,22 @@ ROHFORMATE = frozenset(
     }
 )
 
+def ist_rohdatei(pfad: Path) -> bool:
+    """Ob diese Datei nach ihrer Endung eine Rohdatei ist.
+
+    Nach der Endung und nicht nach dem Inhalt: Hier geht es um die
+    Frage, welches Programm die Datei öffnen soll, und die ist in
+    Millisekunden zu beantworten – für jede Kachel neu. Den Inhalt
+    liest `ansehen()`, einmal beim Aufnehmen.
+
+    Gebraucht, seit Rohdatei und JPEG als **ein** Bild geführt
+    werden: Am Bild steht dann eine Angabe, die Datei daneben kann
+    eine andere sein. In Stephans Kartei traf das 1275 Bilder – der
+    Knopf bot GIMP an und hätte eine ARW dorthin geschickt.
+    """
+    return pfad.suffix.lstrip(".").upper() in ROHFORMATE
+
+
 #: Fertige Bildformate, die ohne Umweg an die Bilderkennung gehen können.
 DIREKTFORMATE = frozenset({"JPEG", "PNG", "GIF", "WEBP"})
 

@@ -257,3 +257,81 @@ class SuchwegeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(QT_DA, "PySide6 fehlt")
+class OeffnenMitTest(unittest.TestCase):
+    """Was geöffnet wird, entscheidet, womit geöffnet wird.
+
+    Stephans Befund vom 01.12.2026: »Bei den RAW Dateien wird mir
+    nicht mehr Darktable sondern auch GIMP angeboten«. Ursache war
+    das Zusammenführen von Rohdatei und JPEG: Am Bild steht seitdem
+    »JPEG«, weil dessen Vorschau schneller entsteht – daneben liegt
+    trotzdem eine ARW. 1275 Bilder waren betroffen.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.anwendung = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        from bilderkartei import bildbearbeitung
+
+        self.ordner = tempfile.TemporaryDirectory()
+        ort = Path(self.ordner.name) / "k.sqlite"
+        with datenbank.Kartei.oeffnen(ort):
+            pass
+        self.fenster = Hauptfenster(kartei_datei=ort)
+        self.fenster.wahl = bildbearbeitung.Wahl(
+            programm=bildbearbeitung.Programm("GIMP", ["gimp"]),
+            fuer_roh=bildbearbeitung.Programm("darktable", ["darktable"]),
+        )
+        self.fenster.show()
+
+    def tearDown(self):
+        self.fenster.close()
+        self.fenster.kartei.schliessen()
+        self.fenster.deleteLater()
+        self.ordner.cleanup()
+
+    def _knopf_fuer(self, dateiname: str, spalte_roh: int = 0) -> str:
+        from PySide6.QtWidgets import QListWidgetItem
+
+        from bilderkartei.ui.hauptfenster import IST_ROH, PFAD
+
+        eintrag = QListWidgetItem(dateiname)
+        eintrag.setData(PFAD, f"/archiv/{dateiname}")
+        eintrag.setData(IST_ROH, spalte_roh)
+        self.fenster.bilderliste.clear()
+        self.fenster.bilderliste.addItem(eintrag)
+        self.fenster.bilderliste.setCurrentRow(0)
+        return self.fenster.knopf_oeffnen.text()
+
+    def test_rohdatei_trotz_jpeg_in_der_spalte(self):
+        """Der eigentliche Befund."""
+        self.assertIn("darktable", self._knopf_fuer("STR00796.ARW", spalte_roh=0))
+
+    def test_jpeg_bekommt_das_hauptprogramm(self):
+        self.assertIn("GIMP", self._knopf_fuer("STR00796.jpg", spalte_roh=0))
+
+    def test_dng_gilt_als_rohdatei(self):
+        self.assertIn("darktable", self._knopf_fuer("DJI_0233.DNG"))
+
+    def test_grossschreibung_der_endung_ist_egal(self):
+        for name in ("a.arw", "b.ARW", "c.Arw"):
+            with self.subTest(datei=name):
+                self.assertIn("darktable", self._knopf_fuer(name))
+
+    def test_ohne_pfad_gilt_die_spalte(self):
+        """Besser die zweitbeste Auskunft als gar keine."""
+        from PySide6.QtWidgets import QListWidgetItem
+
+        from bilderkartei.ui.hauptfenster import IST_ROH, PFAD
+
+        eintrag = QListWidgetItem("(nicht auffindbar)")
+        eintrag.setData(PFAD, None)
+        eintrag.setData(IST_ROH, 1)
+        self.fenster.bilderliste.clear()
+        self.fenster.bilderliste.addItem(eintrag)
+        self.fenster.bilderliste.setCurrentRow(0)
+        self.assertIn("darktable", self.fenster.knopf_oeffnen.text())

@@ -44,7 +44,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import PROGRAMM, bildbearbeitung, pfade, werkzeuge
+from .. import PROGRAMM, bildbearbeitung, erkennung, pfade, werkzeuge
 from .. import sprache
 from ..datenbank import Kartei
 from ..sprache import _
@@ -500,11 +500,29 @@ class Hauptfenster(QMainWindow):
         )
         return rahmen
 
+    def _oeffnet_rohdatei(self, eintrag) -> bool:
+        """Ob die Datei, die gleich geöffnet wird, eine Rohdatei ist.
+
+        Gefragt wird die **Datei**, nicht das Bild. Seit Rohdatei und
+        JPEG als ein Bild geführt werden, stimmen die beiden nicht
+        mehr überein: Am Bild steht »JPEG«, weil dessen Vorschau
+        schneller entsteht, und daneben liegt trotzdem eine ARW. In
+        Stephans Kartei betraf das 1275 Bilder – der Knopf bot GIMP
+        an und hätte eine Rohdatei dorthin geschickt.
+
+        Was geöffnet wird, entscheidet, womit geöffnet wird.
+        """
+        if eintrag is None:
+            return False
+        pfad = eintrag.data(PFAD)
+        if not pfad:
+            return bool(eintrag.data(IST_ROH))
+        return erkennung.ist_rohdatei(Path(pfad))
+
     def _oeffnen_knopf_beschriften(self) -> None:
         """Den Knopftext an das gewählte Programm anpassen."""
         eintrag = self.bilderliste.currentItem()
-        ist_roh = bool(eintrag.data(IST_ROH)) if eintrag is not None else False
-        programm = self.wahl.passend_fuer(ist_roh)
+        programm = self.wahl.passend_fuer(self._oeffnet_rohdatei(eintrag))
         if programm is None:
             self.knopf_oeffnen.setText("Bildbearbeitung wählen …")
             self.knopf_oeffnen.setToolTip(
@@ -1099,10 +1117,11 @@ class Hauptfenster(QMainWindow):
         pfad = eintrag.data(PFAD)
         if not pfad:
             return
-        programm = self.wahl.passend_fuer(bool(eintrag.data(IST_ROH)))
+        roh = self._oeffnet_rohdatei(eintrag)
+        programm = self.wahl.passend_fuer(roh)
         if programm is None:
             self._programm_waehlen()
-            programm = self.wahl.passend_fuer(bool(eintrag.data(IST_ROH)))
+            programm = self.wahl.passend_fuer(roh)
             if programm is None:
                 return
         try:
