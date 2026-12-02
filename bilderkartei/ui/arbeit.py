@@ -25,6 +25,7 @@ from PySide6.QtCore import QThread, Signal
 
 from .. import erkennung
 from ..datenbank import Kartei
+from .. import zwillinge
 from ..sprache import _
 
 
@@ -36,6 +37,7 @@ class Bilanz:
     neu: int = 0
     wiedergesehen: int = 0
     unlesbar: int = 0
+    zusammengefuehrt: int = 0
     abgebrochen: bool = False
 
     def als_satz(self) -> str:
@@ -63,6 +65,12 @@ class Bilanz:
             )
         if self.unlesbar:
             teile.append(_("{zahl} nicht lesbar").format(zahl=self.unlesbar))
+        if self.zusammengefuehrt:
+            teile.append(
+                _("{zahl} mit ihrer Rohdatei zusammengeführt").format(
+                    zahl=self.zusammengefuehrt
+                )
+            )
         return ", ".join(teile) + "."
 
 
@@ -103,6 +111,7 @@ class OrdnerLesen(QThread):
 
     def run(self) -> None:  # noqa: D102 – Qt gibt den Namen vor
         bilanz = Bilanz()
+        frische: set[int] = set()
         try:
             # Eigene Verbindung für diesen Faden, siehe Modulkopf.
             with Kartei.oeffnen(self.kartei_datei) as kartei:
@@ -117,15 +126,35 @@ class OrdnerLesen(QThread):
                         bilanz.unlesbar += 1
                         continue
                     bilanz.gefunden += 1
-                    _, neu = kartei.fundort_merken(befund)
+                    _kennung, neu = kartei.fundort_merken(befund)
                     if neu:
                         bilanz.neu += 1
                     else:
                         bilanz.wiedergesehen += 1
+                    if neu:
+                        frische.add(_kennung)
                     if bilanz.gefunden % self.MELDEN_ALLE == 0:
                         self.fortschritt.emit(
                             bilanz.gefunden, bilanz.neu, befund.pfad.name
                         )
+
+                # Rohdatei und JPEG desselben Fotos zusammenlegen –
+                # gleich hier und nicht als eigener Handgriff.
+                #
+                # Ein Werkzeug, das man von Hand starten muss, wird
+                # vergessen; bis dahin steht jedes Motiv zweimal in der
+                # Trefferliste und würde zweimal verschlagwortet und
+                # bezahlt. Stephans Vorgabe vom 01.12.2026: »Wenn neue
+                # Ordner hinzu kommen, muss das automatisch erfolgen!«
+                #
+                # Nur für das, was dieser Durchlauf gefunden hat. Die
+                # Partner dürfen von überall kommen: Ein neues JPEG
+                # kann zu einer Rohdatei gehören, die längst in der
+                # Kartei steht.
+                if frische and not bilanz.abgebrochen:
+                    bilanz.zusammengefuehrt = zwillinge.zusammenfuehren(
+                        kartei, frische
+                    )
         except Exception as fehler:  # noqa: BLE001
             # Bewusst breit: Was hier hochkommt, beendet den Lauf, und der
             # Anwender soll den Grund sehen statt ein Fenster, in dem

@@ -170,8 +170,14 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
         "Ordner anzeigen": "Show folder",
         "Hinzufügen": "Add",
         "Schlagwort …": "Keyword …",
-        "Ausgewählte entfernen": "Remove selected",
-        "Ausgewähltes entfernen": "Remove selected",
+        "Schlagwörter dieses Bildes": "Keywords of this picture",
+        "Schlagwörter entfernen": "Remove keywords",
+        "Schlagwort entfernen": "Remove keyword",
+        "Nimmt die oben markierten Schlagwörter von diesem Bild weg. Das "
+        "Bild bleibt, und an allen anderen Bildern bleiben die Schlagwörter "
+        "stehen.":
+            "Takes the keywords marked above off this picture. The picture "
+            "stays, and on every other picture the keywords stay too.",
         "Noch nicht verschlagwortet.": "No keywords yet.",
         'Einen Ordner mit Fotos aufnehmen. Die Bilder bleiben, wo sie sind.':
             'Add a folder of photos. The pictures stay where they are.',
@@ -307,8 +313,6 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
             'Looking through {anzahl} keywords …',
         'Das eingetippte Schlagwort an dieses Bild hängen':
             'Attach the typed keyword to this picture',
-        'Nimmt die Schlagwörter nur von diesem Bild weg – an allen anderen bleiben sie stehen':
-            'Removes the keywords from this picture only – they stay on all others',
         'Das Bild in einem eigenen Fenster ansehen':
             'View the picture in its own window',
         'Das Bild trug das schon.':
@@ -616,6 +620,8 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
             "Click to search, click again to deselect. Several together give "
             "fewer pictures – shown is what carries all of them, for instance "
             "“october” and “2026”.",
+        "{zahl} mit ihrer Rohdatei zusammengeführt":
+            "{zahl} merged with their raw file",
         # -- Knöpfe, die überall vorkommen -----------------------------
         "Abbrechen": "Cancel",
         "Weiter": "Continue",

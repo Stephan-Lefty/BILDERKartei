@@ -31,68 +31,12 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from bilderkartei import datenbank, sicherung  # noqa: E402
-
-
-def gruppen_finden(kartei: datenbank.Kartei) -> list[list[dict]]:
-    """Welche Einträge dasselbe Foto meinen.
-
-    Gibt je Gruppe eine Liste zurück, in der das zu behaltende Bild
-    vorn steht.
-    """
-    nach_stamm: dict[str, list[dict]] = defaultdict(list)
-    for zeile in kartei.verbindung.execute(
-        """
-        SELECT b.id, b.ist_roh, b.dateityp, b.aufnahme_zeit, b.verschlagwortet,
-               MIN(f.pfad) AS pfad, COUNT(f.id) AS orte
-        FROM bild b JOIN fundort f ON f.bild_id = b.id
-        GROUP BY b.id
-        """
-    ):
-        eintrag = dict(zeile)
-        nach_stamm[Path(eintrag["pfad"]).stem.casefold()].append(eintrag)
-
-    gruppen = []
-    for eintraege in nach_stamm.values():
-        if len(eintraege) < 2:
-            continue
-        zeiten = {e["aufnahme_zeit"] for e in eintraege if e["aufnahme_zeit"]}
-        if len(zeiten) > 1:
-            # Verschiedene Aufnahmezeiten heißt: verschiedene Fotos,
-            # die zufällig gleich heißen – Drohnen und Kameras
-            # nummerieren zyklisch, »DJI_0257« gibt es in diesem
-            # Archiv zweimal.
-            #
-            # **Die Gruppe deshalb ganz zu verwerfen wäre zu grob.**
-            # Genau das tat der erste Entwurf, und 19 Stämme blieben
-            # getrennt: Unter dem Namen lagen drei Dateien, und zwei
-            # davon – die Rohdatei und ihr JPEG aus demselben Moment –
-            # gehörten sehr wohl zusammen. Also nach Aufnahmezeit
-            # weiter unterteilen statt aufzugeben.
-            for zeit in zeiten:
-                teil = [e for e in eintraege if e["aufnahme_zeit"] == zeit]
-                if len(teil) > 1:
-                    teil.sort(
-                        key=lambda e: (
-                            bool(e["ist_roh"]),
-                            e["verschlagwortet"] is None,
-                            e["id"],
-                        )
-                    )
-                    gruppen.append(teil)
-            continue
-        # Das JPEG nach vorn, darunter das schon verschlagwortete –
-        # dessen Beschreibung hat der Anwender womöglich schon gelesen.
-        eintraege.sort(
-            key=lambda e: (bool(e["ist_roh"]), e["verschlagwortet"] is None, e["id"])
-        )
-        gruppen.append(eintraege)
-    return gruppen
+from bilderkartei.zwillinge import gruppen_finden  # noqa: E402
 
 
 def main(argumente: list[str] | None = None) -> int:

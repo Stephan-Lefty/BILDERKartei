@@ -434,7 +434,11 @@ class Hauptfenster(QMainWindow):
         self.bildangaben = Fliesstext("", leise=True)
         lage.addWidget(self.bildangaben)
 
-        lage.addWidget(Ueberschrift(_("Schlagwörter")))
+        # »Schlagwörter« hieß diese Überschrift wie die der linken
+        # Spalte – zwei gleich benannte Listen nebeneinander, von denen
+        # die eine alle Begriffe der Kartei zeigt und die andere die
+        # dieses einen Bildes. Der Zusatz trennt sie.
+        lage.addWidget(Ueberschrift(_("Schlagwörter dieses Bildes")))
 
         # Eine Liste statt eines Fließtextes, seit die Schlagwörter
         # bearbeitbar sind: Was man anklicken soll, muss aussehen wie
@@ -477,10 +481,16 @@ class Hauptfenster(QMainWindow):
         zeile_tag.addWidget(self.knopf_tag_plus)
         lage.addLayout(zeile_tag)
 
-        self.knopf_tag_minus = QPushButton(_("Ausgewählte entfernen"))
+        # »Ausgewählte entfernen« stand hier – zweideutig, weil der
+        # Knopf unmittelbar über »Bild öffnen« sitzt. Stephan fragte am
+        # 01.12.2026 zurück, ob damit Bilder gemeint seien. Das Wort,
+        # um das es geht, muss auf dem Knopf selbst stehen; ein
+        # Hilfetext, den man erst aufschlagen muss, hilft hier nicht.
+        self.knopf_tag_minus = QPushButton(_("Schlagwörter entfernen"))
         self.knopf_tag_minus.setToolTip(
-            _("Nimmt die Schlagwörter nur von diesem Bild weg – an "
-              "allen anderen bleiben sie stehen")
+            _("Nimmt die oben markierten Schlagwörter von diesem Bild "
+              "weg. Das Bild bleibt, und an allen anderen Bildern "
+              "bleiben die Schlagwörter stehen.")
         )
         self.knopf_tag_minus.clicked.connect(self._tag_entfernen)
         self.knopf_tag_minus.setEnabled(False)
@@ -1031,7 +1041,9 @@ class Hauptfenster(QMainWindow):
         gewaehlt = [e for e in self.bildtags.selectedItems() if e.data(BILD_ID)]
         self.knopf_tag_minus.setEnabled(bool(gewaehlt))
         self.knopf_tag_minus.setText(
-            _("Ausgewählte entfernen") if len(gewaehlt) != 1 else _("Ausgewähltes entfernen")
+            _("Schlagwort entfernen")
+            if len(gewaehlt) == 1
+            else _("Schlagwörter entfernen")
         )
 
     @Slot()

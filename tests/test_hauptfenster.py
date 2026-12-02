@@ -102,12 +102,12 @@ class SchlagwoerterAmBildTest(unittest.TestCase):
         self.assertFalse(self.fenster.knopf_tag_minus.isEnabled())
 
     def test_knopf_heisst_im_singular_bei_einem(self):
-        """Ein Knopf, der »Ausgewählte entfernen« heißt und eines
+        """Ein Knopf, der »Schlagwörter entfernen« heißt und eines
         entfernt, liest sich wie ein Fehler."""
         self.fenster.bildtags.item(0).setSelected(True)
         self.assertTrue(self.fenster.knopf_tag_minus.isEnabled())
         self.assertEqual(
-            self.fenster.knopf_tag_minus.text(), "Ausgewähltes entfernen"
+            self.fenster.knopf_tag_minus.text(), "Schlagwort entfernen"
         )
 
     def test_entferntes_wird_benannt(self):

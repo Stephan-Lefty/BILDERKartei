@@ -40,7 +40,12 @@ ABSCHNITTE: dict[str, list[tuple[str, list[str]]]] = {
                 "Liegt dasselbe Foto an mehreren Stellen, erkennt "
                 "BILDERKartei das am Inhalt und führt es als <i>ein</i> Bild "
                 "mit mehreren Fundorten. Auch eine Rohdatei und das daraus "
-                "entwickelte JPEG gelten als ein Bild.",
+                "entwickelte JPEG gelten als ein Bild – das geschieht beim "
+                "Aufnehmen von selbst.",
+                "In der Statuszeile unten steht deshalb zweierlei: "
+                "<b>Bilder</b> sind verschiedene Aufnahmen, <b>Stellen</b> "
+                "sind Dateien auf der Festplatte. Bezahlt wird je Bild, "
+                "nicht je Datei.",
             ],
         ),
         (
@@ -168,7 +173,11 @@ ABSCHNITTE: dict[str, list[tuple[str, list[str]]]] = {
                 "If the same photo sits in several places, BILDERKartei "
                 "recognises this by its content and keeps it as <i>one</i> "
                 "picture in several locations. A raw file and the JPEG "
-                "developed from it also count as one picture.",
+                "developed from it also count as one picture – this happens "
+                "automatically while adding.",
+                "That is why the status bar says two things: "
+                "<b>pictures</b> are distinct shots, <b>places</b> are files "
+                "on disk. You pay per picture, not per file.",
             ],
         ),
         (
