@@ -144,6 +144,10 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
         "Zugangsschlüssel …": "Access key …",
         "Bildbearbeitung wählen …": "Choose image editor …",
         "Sprache": "Language",
+        "Sprache …": "Language …",
+        "Einstellungen": "Settings",
+        "Zugangsschlüssel, Bildbearbeitung und Sprache":
+            "Access key, image editor and language",
         "Zwischen Deutsch und Englisch umschalten":
             "Switch between German and English",
         "In welcher Sprache soll BILDERKartei sprechen?":

@@ -34,12 +34,14 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QProgressBar,
     QPushButton,
     QSplitter,
     QStatusBar,
     QToolBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -183,13 +185,38 @@ class Hauptfenster(QMainWindow):
 
         leiste.addSeparator()
 
+        # Drei Einstellungen unter einem Knopf – Stephans Vorschlag vom
+        # 02.12.2026.
+        #
+        # Sie gehören zusammen, weil man sie **einmal** trifft und dann
+        # nie wieder: Schlüssel, Bildbearbeitung, Sprache. Daneben steht
+        # das, was man täglich tut. Acht gleichrangige Einträge
+        # nebeneinander ließen beides gleich wichtig aussehen, und bei
+        # großer Schrift schob die Leiste vier davon in ein
+        # Überlaufmenü – ausgerechnet die vier am Ende, darunter die
+        # Hilfe.
         self.tat_schluessel = QAction(_("Zugangsschlüssel …"), self)
         self.tat_schluessel.triggered.connect(self._schluessel_eingeben)
-        leiste.addAction(self.tat_schluessel)
-
         self.tat_programm = QAction(_("Bildbearbeitung wählen …"), self)
         self.tat_programm.triggered.connect(self._programm_waehlen)
-        leiste.addAction(self.tat_programm)
+        self.tat_sprache = QAction(_("Sprache …"), self)
+        self.tat_sprache.setToolTip(_("Zwischen Deutsch und Englisch umschalten"))
+        self.tat_sprache.triggered.connect(self._sprache_waehlen)
+
+        self.einstellungen = QMenu(_("Einstellungen"), self)
+        for tat in (self.tat_schluessel, self.tat_programm, self.tat_sprache):
+            self.einstellungen.addAction(tat)
+
+        self.knopf_einstellungen = QToolButton(self)
+        self.knopf_einstellungen.setText(_("Einstellungen"))
+        self.knopf_einstellungen.setToolTip(
+            _("Zugangsschlüssel, Bildbearbeitung und Sprache")
+        )
+        self.knopf_einstellungen.setMenu(self.einstellungen)
+        # InstantPopup und nicht MenuButtonPopup: Ein Knopf, der je nach
+        # getroffener Hälfte etwas anderes tut, ist bei dreien, von denen
+        # keiner der Hauptfall ist, nur eine Falle.
+        self.knopf_einstellungen.setPopupMode(QToolButton.InstantPopup)
 
         self.tat_hilfe = QAction(_("Hilfe"), self)
         self.tat_hilfe.setShortcut(QKeySequence.HelpContents)
@@ -197,14 +224,20 @@ class Hauptfenster(QMainWindow):
             _("Erklärt, was Geld kostet und was nicht – und wie gesucht wird")
         )
         self.tat_hilfe.triggered.connect(self._hilfe_zeigen)
+        # Die Hilfe bleibt draußen. Wer sie braucht, kommt nicht auf die
+        # Idee, sie unter »Einstellungen« zu suchen.
+        #
+        # Und sie steht **vor** den Einstellungen, obwohl das nach
+        # Gewohnheit umgekehrt wäre. Grund ist der Überlauf: Wird die
+        # Leiste zu schmal, schiebt Qt das Letzte hinter ein »»«.
+        # Nachgemessen bei 24 pt auf 1920 Punkten passen alle sechs –
+        # aber nur, solange nichts läuft. Kommen »Anhalten« und »Nach
+        # dem Stapel sehen« dazu, fehlen rund siebzig Punkte. Dann soll
+        # die Einstellung verschwinden, die man einmal trifft, und
+        # nicht die Hilfe, die man in dem Moment sucht, in dem man
+        # nicht weiterweiß.
         leiste.addAction(self.tat_hilfe)
-
-        self.tat_sprache = QAction(_("Sprache"), self)
-        self.tat_sprache.setToolTip(
-            _("Zwischen Deutsch und Englisch umschalten")
-        )
-        self.tat_sprache.triggered.connect(self._sprache_waehlen)
-        leiste.addAction(self.tat_sprache)
+        leiste.addWidget(self.knopf_einstellungen)
 
     @Slot()
     def _suchart_gewechselt(self) -> None:

@@ -78,7 +78,7 @@ ABSCHNITTE: dict[str, list[tuple[str, list[str]]]] = {
                 "Ein Bild, das an fünf Stellen liegt, wird einmal "
                 "verschlagwortet und einmal bezahlt.",
                 "Sie brauchen dafür einen eigenen Zugangsschlüssel und "
-                "Guthaben. Beides richten Sie über <b>Zugangsschlüssel</b> "
+                "Guthaben. Beides richten Sie unter <b>Einstellungen ▸ Zugangsschlüssel</b> "
                 "ein; dort steht auch, wo Sie den Schlüssel bekommen.",
             ],
         ),
@@ -156,7 +156,7 @@ ABSCHNITTE: dict[str, list[tuple[str, list[str]]]] = {
         (
             "Sprache",
             [
-                "Über <b>Sprache</b> schalten Sie zwischen Deutsch und "
+                "Unter <b>Einstellungen ▸ Sprache</b> schalten Sie zwischen Deutsch und "
                 "Englisch um. Die Umstellung gilt ab dem nächsten Start.",
                 "Die Schlagwörter schalten mit: Aus <i>Oktober</i> wird "
                 "<i>October</i>. Gesucht wird weiterhin in beiden Sprachen, "
@@ -214,7 +214,7 @@ ABSCHNITTE: dict[str, list[tuple[str, list[str]]]] = {
                 "picture stored in five places is described once and paid "
                 "for once.",
                 "You need your own access key and credit for this. You set "
-                "both up under <b>Access key</b>, where it also says where "
+                "both up under <b>Settings ▸ Access key</b>, where it also says where "
                 "to get the key.",
             ],
         ),
@@ -287,7 +287,7 @@ ABSCHNITTE: dict[str, list[tuple[str, list[str]]]] = {
         (
             "Language",
             [
-                "Use <b>Language</b> to switch between German and English. "
+                "Use <b>Settings ▸ Language</b> to switch between German and English. "
                 "The change takes effect at the next start.",
                 "The keywords switch along: <i>Oktober</i> becomes "
                 "<i>October</i>. The search still covers both languages, "
