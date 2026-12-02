@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QSplitter,
     QStatusBar,
     QToolBar,
@@ -249,23 +250,28 @@ class Hauptfenster(QMainWindow):
         self.tat_hilfe = QAction(_("Hilfe"), self)
         self.tat_hilfe.setShortcut(QKeySequence.HelpContents)
         self.tat_hilfe.setToolTip(
-            _("Erklärt, was Geld kostet und was nicht – und wie gesucht wird")
+            _("Erklärt, was Geld kostet und was nicht – und wie gesucht "
+              "wird. Geht auch mit F1.")
         )
         self.tat_hilfe.triggered.connect(self._hilfe_zeigen)
         # Die Hilfe bleibt draußen. Wer sie braucht, kommt nicht auf die
         # Idee, sie unter »Einstellungen« zu suchen.
-        #
-        # Und sie steht **vor** den Einstellungen, obwohl das nach
-        # Gewohnheit umgekehrt wäre. Grund ist der Überlauf: Wird die
-        # Leiste zu schmal, schiebt Qt das Letzte hinter ein »»«.
-        # Nachgemessen bei 24 pt auf 1920 Punkten passen alle sechs –
-        # aber nur, solange nichts läuft. Kommen »Anhalten« und »Nach
-        # dem Stapel sehen« dazu, fehlen rund siebzig Punkte. Dann soll
-        # die Einstellung verschwinden, die man einmal trifft, und
-        # nicht die Hilfe, die man in dem Moment sucht, in dem man
-        # nicht weiterweiß.
-        leiste.addAction(self.tat_hilfe)
         leiste.addWidget(self.knopf_einstellungen)
+
+        # Ein Dehnfeld schiebt die Hilfe an den rechten Rand – Stephans
+        # Vorgabe vom 02.12.2026: »Der Reiter Hilfe gehört immer ganz
+        # nach rechts in der Zeile mit Reitern.« Das ist die Stelle, an
+        # der jedes andere Programm sie auch hat, und eine Hilfe, die
+        # man suchen muss, ist eine halbe.
+        #
+        # Der Platz ist nicht umsonst: Wird es eng, schrumpft das
+        # Dehnfeld auf null, und das Letzte landet hinter einem »»« –
+        # das wäre dann die Hilfe. Deshalb hängt sie zusätzlich auf F1,
+        # und das steht so auch in der Hilfe selbst.
+        dehnung = QWidget(self)
+        dehnung.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        leiste.addWidget(dehnung)
+        leiste.addAction(self.tat_hilfe)
 
     @Slot()
     def _suchart_gewechselt(self) -> None:

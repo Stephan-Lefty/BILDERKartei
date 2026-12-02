@@ -605,8 +605,10 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
             'You are billed by usage from your credit – BILDERKartei shows what to expect before every run.',
         "Hilfe": "Help",
         "Hilfe zu {programm}": "{programm} help",
-        "Erklärt, was Geld kostet und was nicht – und wie gesucht wird":
-            "Explains what costs money and what does not – and how to search",
+        "Erklärt, was Geld kostet und was nicht – und wie gesucht wird. "
+        "Geht auch mit F1.":
+            "Explains what costs money and what does not – and how to "
+            "search. F1 works too.",
         'Claude {modell} – kostet, dafür besser und schneller':
             'Claude {modell} – costs money, but better and faster',
         'Lokales Modell {modell} – kostenlos, dafür langsamer':
