@@ -3,7 +3,7 @@
 Offene Punkte für BILDERKartei. Erledigtes wandert ins
 [CHANGELOG.md](CHANGELOG.md), nicht in eine Häkchenliste.
 
-## Als Nächstes dran (Stand 30.11.2026, abends)
+## Als Nächstes dran (Stand 02.12.2026, Fassung 0.2.0)
 
 **Zuerst benutzen, dann bauen.** Stephans Entscheidung nach einem
 Tag, an dem vier Meldungen »fertig« lauteten und es nicht waren.
@@ -15,14 +15,22 @@ Offen und unerprobt:
 
 1. **Der lokale Weg über Ollama** ist nie gegen ein laufendes Modell
    gelaufen, nur gegen Tests mit nachgebauten Antworten.
-2. **Windows und macOS** sind unerprobt, ebenso Rohdaten anderer
-   Hersteller als Sony und DJI.
+2. **Windows und macOS** sind unerprobt. Bei den Rohdaten sind Sony
+   (1791 ARW), Fuji (853 RAF) und DNG (77) durchgelaufen; andere
+   Hersteller stehen weiter aus.
 3. **64 Actioncam-Bilder liegen in der Datei selbst gedreht**, mit
    EXIF-Orientation 1. Das Programm kann das nicht wissen; die
    Beschreibung nennt es. Zu richten wäre es nur in der
    Bildbearbeitung.
-4. **Neun Bilder behielten beim Vokabularlauf ihre alten
-   Schlagwörter**, weil die Antwort abgeschnitten zurückkam.
+4. **520 Paare aus Rohdatei und JPEG liegen noch unverbunden** in
+   Stephans Kartei – aus Ordnern, die vor der automatischen
+   Zusammenführung eingelesen wurden. Nachzuholen mit
+   `werkzeuge/zwillinge_zusammenfuehren.py --schreiben`, wenn gerade
+   kein anderer Lauf schreibt.
+
+Erledigt seit 0.1.0 und deshalb hier gestrichen: Die abgeschnittenen
+Antworten (Punkt 4 vom 30.11.) lagen an einer Antwortgrenze von 1500
+Token bei einem gemessenen Bedarf von 1180. Sie steht jetzt auf 3000.
 
 ## Entschieden: die Schlagwörter bleiben deutschstämmig
 

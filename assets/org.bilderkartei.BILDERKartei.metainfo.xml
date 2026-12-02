@@ -85,6 +85,22 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.2.0" date="2026-12-02" type="development">
+      <description>
+        <p>
+          Die erste Fassung, die an einem echten Archiv gelaufen ist:
+          6265 Bilder an 7897 Stellen.
+        </p>
+        <ul>
+          <li>Oberfläche und Hilfe auf Deutsch und Englisch</li>
+          <li>Festes Vokabular aus 726 Begriffen statt freier Wortwahl</li>
+          <li>Jahr, Monat, Kamera und Farbe ohne Kosten</li>
+          <li>Rohdatei und JPEG werden beim Aufnehmen zusammengeführt</li>
+          <li>Suche in zwei Stufen: genauer oder ähnlicher Wortlaut</li>
+          <li>Hochformat aus Rohdaten steht aufrecht</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-11-29" type="development">
       <description>
         <p>Erster Stand. Noch nicht für den Alltag gedacht.</p>

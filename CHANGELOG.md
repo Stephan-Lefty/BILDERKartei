@@ -6,6 +6,119 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [0.2.0] – 2026-12-02
+
+**Die erste Fassung, die an einem echten Archiv gelaufen ist** – 6265
+Bilder an 7897 Stellen, davon 3778 verschlagwortet. Damit sind die
+beiden größten Vorbehalte von 0.1.0 ausgeräumt: die Rohdaten-Vorschau
+und das Verschlagworten an der echten Schnittstelle.
+
+### Neu
+
+- **Zweisprachige Oberfläche.** Deutsch und Englisch, umschaltbar unter
+  *Einstellungen ▸ Sprache*; die Schlagwörter schalten mit. Ein Test
+  belegt, dass jeder Text eine Entsprechung hat und die Platzhalter
+  beider Fassungen übereinstimmen – eine fehlende Übersetzung fällt im
+  Testlauf auf und nicht beim Anwender.
+- **Hilfe im Programm** (F1), in beiden Sprachen. Sie beantwortet
+  Fragen und zählt keine Knöpfe auf: was Geld kostet und was nicht,
+  warum ein gelöschtes Schlagwort nicht zurückkommt, was ein Stapel ist.
+- **Festes Vokabular aus 726 Begriffen**, aus dem eigenen Archiv
+  gewonnen. Die Bilderkennung wählt daraus, statt frei zu formulieren.
+  Ergebnis am echten Bestand: 3206 Schlagwörter wurden zu 1477 – bei
+  gleichzeitig *mehr* Zuordnungen (56 885 → 62 680). 99 Prozent der
+  vergebenen Schlagwörter stammen aus dem Vokabular.
+- **Jahr, Monat und Kamera entstehen beim Aufnehmen** – aus der Datei,
+  ohne Anfrage und ohne Geld. Nach einem Ordner lässt sich sofort nach
+  Zeit und Gerät suchen, lange bevor etwas bezahlt wurde.
+- **farbig und schwarzweiß werden gemessen**, nicht gefragt.
+- **Kameras als Klarname**: `fc7703` wird zu »Drohnenaufnahme«,
+  `ILCE-6600` zu »Sony 6600«.
+- **Fotografische Gattungen** als feste Auswahl – Nahaufnahme,
+  Landschaft, Streetfotografie, Studio, Biking und weitere. Mehrere
+  dürfen zutreffen: Eine Drohnenaufnahme einer Bergkette ist
+  Luftaufnahme *und* Landschaft.
+- **Feste Kategorienliste** statt freier Wahl. Frei gewählt kamen bei
+  dreißig Bildern schon zehn Kategorien heraus, darunter »Tiere« *und*
+  »Tierfotografie«.
+- **Rohdatei und JPEG werden als ein Bild geführt** – und das
+  geschieht beim Aufnehmen von selbst, nicht über ein Werkzeug, das
+  man von Hand starten müsste. Unterschieden wird zusätzlich nach
+  Aufnahmezeit, weil Drohnen zyklisch nummerieren.
+- **Schlagwörter am Bild bearbeiten.** Hinzufügen und entfernen,
+  mehrere mit Komma. Was von Hand entfernt wurde, kommt auch bei einer
+  erneuten Verschlagwortung nicht zurück – die Herkunft steht am
+  Schlagwort.
+- **Suche in zwei Stufen**: genauer oder ähnlicher Wortlaut. Vorher
+  fand »esel« 56 Bilder, von denen 44 Kiesel zeigten.
+- **Filterfeld über der Schlagwortliste.** Bei 1477 Begriffen ist
+  Blättern keine Suche; was nicht passt, wird ausgeblendet, die
+  getroffene Auswahl überlebt den Filter.
+- **Einzahl und Mehrzahl zusammenlegen**, mit Urteil statt nach Regel –
+  »Bäume« zu »baum«, aber nicht »Bau« zu »baum«.
+- **Meldung nach dem Aufnehmen und nach dem Verschlagworten.** Die
+  erste bietet das Verschlagworten gleich an, die zweite sagt
+  ausdrücklich, dass nichts mehr zu tun ist.
+- **Zwischenspeicher für die Kacheln**, mit Fassungsnummer im Pfad –
+  sonst trägt eine behobene Anzeige den alten Stand weiter.
+
+### Geändert
+
+- **Das Modell ist Haiku 5.5** statt Haiku 4.5: ein Zehntel des
+  Eingabepreises. Dazu **Prompt-Caching** für das Vokabular, das bei
+  jedem Bild dasselbe ist. Ein Durchgang über 3778 Bilder kostete damit
+  1,41 statt 1,49 US-Dollar – das Vokabular ist kostenneutral.
+- **Zugangsschlüssel, Bildbearbeitung und Sprache liegen unter
+  *Einstellungen***. Acht gleichrangige Einträge in der Leiste ließen
+  das, was man einmal trifft, so wichtig aussehen wie das, was man
+  täglich tut.
+- **Die Hilfe steht ganz rechts** in der Werkzeugleiste.
+- **Schlagwörter alphabetisch**, Jahr, Monat, Aufnahmegerät und Farbe
+  als feste Gruppen oben.
+- **Die Antwortgrenze steht auf 3000 Token** statt 1500. Gemessen
+  braucht ein Bild rund 1180 – bei 1500 reißt eine etwas ausführlichere
+  Beschreibung die Grenze, die Antwort bricht mitten im Satz ab. Die
+  Grenze heraufzusetzen kostet nichts, weil bezahlt wird, was erzeugt
+  wird.
+
+### Behoben
+
+- **Hochformat aus Rohdaten lag auf der Seite** – in der Anzeige *und*
+  vor der Bilderkennung, die es entsprechend beschrieb. Betroffen waren
+  144 Bilder; eine Beschreibung begann mit »Das Bild ist um 90 Grad
+  gedreht«. Die eingebettete Vorschau einer Rohdatei trägt kein
+  Drehungs-Tag, die Rohdatei selbst schon.
+- **Rohdateien wurden an GIMP statt an darktable gereicht.** Nach dem
+  Zusammenführen steht am Bild »JPEG«, die Datei ist aber eine ARW.
+  Gefragt wird jetzt die Datei und nicht die Spalte.
+- **Die Zahl hinter einem Schlagwort stimmte nicht mit dem überein, was
+  der Klick zeigte** – »abblätternd (3)« führte zu 59 Bildern, weil als
+  Teilstring gesucht wurde.
+- **Meldungen in Klartext.** »Die Antwort war kein gültiges JSON:
+  Unterminated string starting at: line 1 column 670 (char 669)« ist
+  keine Auskunft. Jetzt steht dort der Dateiname statt einer
+  Datenbanknummer, der Grund in einem Satz, und gleiche Gründe werden
+  einmal genannt statt viermal untereinander.
+- **Die Kostenschätzung rechnete mit 750 Ausgabetoken je Bild**,
+  gemessen sind es rund 1180.
+- **Die Lesbarkeitsprüfung kennt eine Reserve.** Sie misst mit den
+  Schriften des eigenen Rechners; in der CI sind sie breiter. Ein Text
+  war hier mit 159 Punkten bequem untergebracht und brauchte dort 213
+  bei 202 verfügbaren.
+- `casefold()` macht aus »ß« ein »ss« – deshalb landete »schwarzweiß«
+  in der Geräteliste. Die Farbschlagwörter werden jetzt über eine
+  eigene Vergleichsform geprüft.
+
+### Noch nicht geprüft
+
+- **Windows und macOS.** Plattformunabhängig geschrieben, nur unter
+  Linux gelaufen.
+- **Das lokale Modell über Ollama** ist nie gegen ein laufendes Modell
+  getestet worden.
+- 64 Bilder einer Actioncam liegen in der Datei selbst gedreht, ohne
+  dass das EXIF es vermerkt – daran lässt sich nichts messen.
+
+
 ### Neu
 
 - **Stapelverarbeitung** – halber Preis, mit automatischem Nachlegen:
@@ -130,5 +243,9 @@ Vorbehalte unten.
   nur an einem Bildschirmfoto. Daraus entstand `werkzeuge/lesbarkeit.py`,
   das jedes Fenster bei fünf Schriftgrößen nachmisst.
 
-[Unveröffentlicht]: https://github.com/Stephan-Lefty/BILDERKartei/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/Stephan-Lefty/BILDERKartei/releases/tag/v0.1.0
+[Unveröffentlicht]: https://github.com/Stephan-Lefty/BILDERKartei/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Stephan-Lefty/BILDERKartei/releases/tag/v0.2.0
+[0.1.0]: https://github.com/Stephan-Lefty/BILDERKartei/commits/main
+
+<!-- 0.1.0 war ein Stand im Entstehen und wurde nie veröffentlicht;
+     es gibt dazu keinen Tag. Die erste Veröffentlichung ist 0.2.0. -->
