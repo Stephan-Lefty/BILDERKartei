@@ -727,3 +727,61 @@ class VokabularTest(unittest.TestCase):
         self.assertEqual(
             anfrage["system"][0]["cache_control"], {"type": "ephemeral"}
         )
+
+
+class AbgeschnitteneAntwortTest(unittest.TestCase):
+    """Eine abgebrochene Antwort ist etwas anderes als eine kaputte.
+
+    Am 02.12.2026 bekam Stephan viermal »Unterminated string starting
+    at: line 1 column 670 (char 669)« zu lesen. Die Zeichennummer
+    beschreibt eine Datei, die er nie zu Gesicht bekommt; was ihm fehlte,
+    war die Auskunft, ob er etwas tun muss.
+    """
+
+    def test_abgeschnitten_wird_erkannt(self):
+        text = '{"kategorie": "Natur", "beschreibung_de": "Ein Baum im'
+        self.assertTrue(v._bricht_ab(text))
+
+    def test_vollstaendiges_json_bricht_nicht_ab(self):
+        self.assertFalse(v._bricht_ab('{"a": [1, 2], "b": {"c": "d"}}'))
+
+    def test_klammer_im_text_zaehlt_nicht_mit(self):
+        """Auf Schildern und Graffiti steht so etwas."""
+        self.assertFalse(v._bricht_ab('{"text_im_bild": "Zimmer {12} frei"}'))
+
+    def test_maskiertes_anfuehrungszeichen_schliesst_nicht(self):
+        self.assertFalse(v._bricht_ab('{"text_im_bild": "Schild \\"Halt\\""}'))
+
+    def test_meldung_nennt_die_laenge_und_keine_zeichennummer(self):
+        text = '{"kategorie": "Natur", "beschreibung_de": "Ein Baum im'
+        with self.assertRaises(v.VerschlagwortungFehlgeschlagen) as fall:
+            v.antwort_auspacken(text)
+        satz = str(fall.exception)
+        self.assertIn("zu lang", satz)
+        for jargon in ("JSON", "column", "char", "line"):
+            self.assertNotIn(jargon, satz, f"»{jargon}« gehört nicht in eine Meldung")
+
+    def test_kaputtes_json_meldet_etwas_anderes(self):
+        with self.assertRaises(v.VerschlagwortungFehlgeschlagen) as fall:
+            v.antwort_auspacken('{"a": 1,, }')
+        satz = str(fall.exception)
+        self.assertIn("nicht auswerten", satz)
+        self.assertNotIn("JSON", satz)
+
+    def test_die_grenze_hat_abstand_zum_gemessenen_bedarf(self):
+        """Gemessen am 02.12.2026: 1191 und 1172 Token je Bild."""
+        self.assertGreaterEqual(
+            v.ANTWORT_TOKEN, 2 * v.AUSGABE_SCHAETZUNG,
+            "Die Obergrenze braucht Luft über dem Erfahrungswert",
+        )
+
+    def test_die_schaetzung_haengt_nicht_an_der_grenze(self):
+        """Sonst verdoppelt sich die Kostenanzeige, wenn jemand den
+        Sicherheitsabstand vergrößert."""
+        vorher = v.kosten_schaetzen(100, 350).dollar
+        alt = v.ANTWORT_TOKEN
+        try:
+            v.ANTWORT_TOKEN = alt * 2
+            self.assertEqual(v.kosten_schaetzen(100, 350).dollar, vorher)
+        finally:
+            v.ANTWORT_TOKEN = alt

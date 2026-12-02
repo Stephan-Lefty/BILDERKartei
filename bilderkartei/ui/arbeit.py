@@ -29,6 +29,21 @@ from .. import zwillinge
 from ..sprache import _
 
 
+def _dateiname(kartei: Kartei, bild_id: int) -> str:
+    """Wie die Datei heißt, zu der diese Bildnummer gehört.
+
+    Für Meldungen an den Anwender. Findet sich nichts, bleibt die
+    Nummer – eine Meldung ohne Bezug wäre schlimmer als eine mit einem
+    unhandlichen.
+    """
+    zeile = kartei.verbindung.execute(
+        "SELECT MIN(pfad) AS pfad FROM fundort WHERE bild_id = ?", (bild_id,)
+    ).fetchone()
+    if zeile is None or not zeile["pfad"]:
+        return _("Bild {nummer}").format(nummer=bild_id)
+    return Path(zeile["pfad"]).name
+
+
 @dataclass
 class Bilanz:
     """Was ein Durchlauf ergeben hat."""
@@ -210,7 +225,7 @@ class Verschlagworten(QThread):
                         # Ein einzelnes Bild darf den Lauf nicht beenden.
                         # Es bleibt offen und kommt beim nächsten Mal dran.
                         bilanz.uebersprungen += 1
-                        bilanz.gruende.append(f"{pfad.name}: {fehler}")
+                        bilanz.gruende.append((pfad.name, str(fehler)))
                         continue
                     # Farbig oder schwarzweiß steht schon in der
                     # Vorschau - gemessen statt das Modell gefragt.
@@ -243,7 +258,11 @@ class Verschlagwortungsbilanz:
     uebersprungen: int = 0
     abgebrochen: bool = False
     kosten: float = 0.0
-    gruende: list = field(default_factory=list)
+    #: Je Eintrag ein Paar aus Dateiname und Grund – **nicht** ein
+    #: fertiger Satz. Nur getrennt lässt sich feststellen, dass vier
+    #: Bilder denselben Grund haben, und dann genügt es, ihn einmal zu
+    #: nennen statt viermal untereinander.
+    gruende: list[tuple[str, str]] = field(default_factory=list)
     #: Nur beim Stapelweg belegt.
     kennung: str = ""
     stapel: list = field(default_factory=list)
@@ -335,7 +354,7 @@ class StapelEinreichen(QThread):
                             )
                         except (vorschau_modul.KeineVorschau, OSError) as fehler:
                             bilanz.uebersprungen += 1
-                            bilanz.gruende.append(f"{pfad.name}: {fehler}")
+                            bilanz.gruende.append((pfad.name, str(fehler)))
                             continue
                         # Beim Einreichen setzen, nicht beim Abholen:
                         # Dann liegt die Vorschau vor. Einen Tag
@@ -415,7 +434,13 @@ class StapelAbholen(QThread):
                             break
                         if not isinstance(befund, Ergebnis):
                             bilanz.uebersprungen += 1
-                            bilanz.gruende.append(f"Bild {bild_id}: {befund}")
+                            # Der Dateiname und nicht die Bildnummer:
+                            # »Bild 8328« ist eine Zeilennummer aus der
+                            # Datenbank. Der Anwender kann damit nichts
+                            # anfangen – er kennt seine Dateien.
+                            bilanz.gruende.append(
+                                (_dateiname(kartei, bild_id), str(befund))
+                            )
                             continue
                         kartei.verschlagwortung_schreiben(
                             bild_id,

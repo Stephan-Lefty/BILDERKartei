@@ -76,7 +76,25 @@ STAPEL_ANTEIL = 0.5
 #: So viele Token braucht die Antwort höchstens. Großzügig: Eine
 #: abgeschnittene Antwort ist verlorenes Geld, denn sie lässt sich nicht
 #: verwerten und der Durchgang muss wiederholt werden.
-ANTWORT_TOKEN = 1500
+#:
+#: **Stand 1500 war zu knapp.** Am 02.12.2026 scheiterten vier Bilder
+#: eines Laufs mit »kein gültiges JSON«; nachgemessen an zwei davon
+#: brauchten sie 1191 und 1172 Token – achtzig Prozent der Grenze.
+#: Wird ein Bild etwas ausführlicher beschrieben, bricht die Antwort
+#: mitten im Satz ab, und was ankommt, ist unvollständiges JSON.
+#:
+#: Die Grenze heraufzusetzen kostet nichts: Bezahlt wird, was erzeugt
+#: wird, nicht was erlaubt war.
+ANTWORT_TOKEN = 3000
+
+#: Womit für die Kostenanzeige gerechnet wird – nicht mit der Grenze.
+#:
+#: Das waren einmal `ANTWORT_TOKEN // 2`, also 750. Gemessen sind es
+#: rund 1180, die Schätzung lag also um ein Drittel zu niedrig. An die
+#: Grenze gekoppelt wäre sie zudem mit ihr gewachsen, und eine
+#: Kostenanzeige, die sich verdoppelt, weil ein Sicherheitsabstand
+#: größer wurde, erzählt dem Anwender etwas Falsches.
+AUSGABE_SCHAETZUNG = 1200
 
 #: Was ein Bild an Eingabe kostet, ohne das Bild selbst: Systemprompt,
 #: Schema und Anweisung. Gemessen an der Länge der Texte unten, mit
@@ -382,13 +400,13 @@ def kosten_schaetzen(
     """Vorab ausrechnen, was ein Lauf kostet.
 
     `token_je_bild` kommt aus `vorschau.geschaetzte_token()`; dazu
-    kommen Systemprompt und Schema. Die Antwortlänge wird mit der
-    Hälfte des Höchstwerts angesetzt - volle 1500 Token braucht eine
-    Verschlagwortung praktisch nie.
+    kommen Systemprompt und Schema. Für die Antwort steht ein
+    gemessener Erfahrungswert (`AUSGABE_SCHAETZUNG`) und nicht die
+    Obergrenze – siehe dort.
     """
     (ein_preis, aus_preis), bekannt = preis_fuer(modell)
     ein = (token_je_bild + GRUNDTOKEN) * bilder
-    aus = (ANTWORT_TOKEN // 2) * bilder
+    aus = AUSGABE_SCHAETZUNG * bilder
     dollar = (ein * ein_preis + aus * aus_preis) / 1_000_000
     if stapel:
         dollar *= STAPEL_ANTEIL
@@ -457,6 +475,32 @@ def _paare(roh: Any) -> list[tuple[str, str]]:
     return paare
 
 
+def _bricht_ab(text: str) -> bool:
+    """Endet der Text mitten im Satz, statt falsch gebaut zu sein?
+
+    Eine abgeschnittene Antwort hat offene Klammern: Jede `{` und `[`
+    wurde geöffnet und nicht geschlossen. Gezählt wird außerhalb von
+    Zeichenketten – ein `{` in einem Bildtext zählt nicht mit, und
+    gerade bei Fotos von Schildern und Graffiti steht so etwas drin.
+    """
+    tiefe = 0
+    in_text = False
+    schutz = False
+    for zeichen in text:
+        if schutz:
+            schutz = False
+        elif zeichen == "\\":
+            schutz = True
+        elif zeichen == '"':
+            in_text = not in_text
+        elif not in_text:
+            if zeichen in "{[":
+                tiefe += 1
+            elif zeichen in "}]":
+                tiefe -= 1
+    return in_text or tiefe > 0
+
+
 def antwort_auspacken(text: str, modell: str = MODELL) -> Ergebnis:
     """Den JSON-Text der Antwort in ein `Ergebnis` verwandeln.
 
@@ -466,11 +510,34 @@ def antwort_auspacken(text: str, modell: str = MODELL) -> Ergebnis:
     try:
         inhalt = json.loads(text)
     except json.JSONDecodeError as fehler:
+        # Zwei verschiedene Fälle, die verschiedene Antworten verlangen.
+        #
+        # Bricht der Text einfach ab, war die Beschreibung länger als
+        # erlaubt – daran kann der Anwender nichts ändern, aber er soll
+        # wissen, dass es am Bild liegt und nicht an ihm. Ist der Text
+        # dagegen vollständig und trotzdem falsch gebaut, hat die
+        # Gegenseite Unsinn geliefert.
+        #
+        # Was hier **nicht** steht: Zeilen- und Zeichennummern. »line 1
+        # column 670 (char 669)« beschreibt eine Datei, die der
+        # Anwender nie zu Gesicht bekommt.
+        if _bricht_ab(text):
+            raise VerschlagwortungFehlgeschlagen(
+                # Nur die Ursache, nicht die Folge: Dass das Bild
+                # offen bleibt, steht im Meldungsfenster schon einmal
+                # über der Aufzählung.
+                _("Die Beschreibung war zu lang und ist mitten im Satz "
+                  "abgebrochen.")
+            ) from fehler
         raise VerschlagwortungFehlgeschlagen(
-            _("Die Antwort war kein gültiges JSON: {grund}").format(grund=fehler)
+            _("Die Bilderkennung hat etwas geantwortet, das sich nicht "
+              "auswerten ließ.")
         ) from fehler
     if not isinstance(inhalt, dict):
-        raise VerschlagwortungFehlgeschlagen(_("Die Antwort war kein Objekt."))
+        raise VerschlagwortungFehlgeschlagen(
+            _("Die Bilderkennung hat etwas geantwortet, das sich nicht "
+              "auswerten ließ.")
+        )
 
     # Die Kategorie kommt als bloßer Name und wird hier übersetzt –
     # wie bei den Gattungen die englische Form aus der Tabelle, nicht
@@ -922,7 +989,9 @@ def gruppen_auspacken(text: str, bekannt: set[str]) -> list[Gruppe]:
         inhalt = json.loads(text)
     except json.JSONDecodeError as fehler:
         raise VerschlagwortungFehlgeschlagen(
-            _("Die Antwort war kein gültiges JSON: {grund}").format(grund=fehler)
+            _("Der Vorschlag zum Aufräumen ließ sich nicht auswerten. "
+              "An Ihren Schlagwörtern wurde nichts geändert; versuchen "
+              "Sie es noch einmal.")
         ) from fehler
 
     gruppen: list[Gruppe] = []

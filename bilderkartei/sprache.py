@@ -168,6 +168,28 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
         "Suchen": "Search",
         "Wonach suchen Sie? Mehreres mit Komma: oktober, 2026":
             "What are you looking for? Several with commas: october, 2026",
+        # -- Wenn Bilder übersprungen wurden --------------------------
+        "Bild {nummer}": "Picture {nummer}",
+        "und {zahl} weitere": "and {zahl} more",
+        "Ein Bild ist noch offen.": "One picture is still open.",
+        "Ein Bild konnte nicht verschlagwortet werden. Es bleibt offen und "
+        "kommt beim nächsten Lauf erneut an die Reihe – Sie müssen nichts "
+        "weiter tun.":
+            "One picture could not be given keywords. It stays open and will "
+            "come round again on the next run – there is nothing more for "
+            "you to do.",
+        "{zahl} Bilder konnten nicht verschlagwortet werden. Sie bleiben "
+        "offen und kommen beim nächsten Lauf erneut an die Reihe – Sie "
+        "müssen nichts weiter tun.":
+            "{zahl} pictures could not be given keywords. They stay open and "
+            "will come round again on the next run – there is nothing more "
+            "for you to do.",
+        "Die Beschreibung war zu lang und ist mitten im Satz abgebrochen.":
+            "The description was too long and broke off mid-sentence.",
+        "Die Bilderkennung hat etwas geantwortet, das sich nicht auswerten "
+        "ließ.":
+            "Image recognition replied with something that could not be "
+            "made sense of.",
         # -- Nach dem Aufnehmen und nach dem Verschlagworten -----------
         "Der Ordner ist aufgenommen": "The folder has been added",
         "{zahl} Bilder warten auf ihre Schlagwörter.":
@@ -483,10 +505,8 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
             '{gruppen} merges, {zuordnungen} assignments moved. The old terms remain findable.',
         'Beim Durchsehen des Ordners ist etwas schiefgegangen:':
             'Something went wrong while scanning the folder:',
-        'Die Antwort war kein gültiges JSON: {grund}':
-            'The answer was not valid JSON: {grund}',
-        'Die Antwort war kein Objekt.':
-            'The answer was not an object.',
+        'Der Vorschlag zum Aufräumen ließ sich nicht auswerten. An Ihren Schlagwörtern wurde nichts geändert; versuchen Sie es noch einmal.':
+            'The tidy-up suggestion could not be made sense of. Nothing was changed in your keywords; please try again.',
         'In der Antwort fehlt die Kategorie.':
             'The answer has no category.',
         'In der Antwort fehlen die Schlagwörter.':

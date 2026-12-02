@@ -82,6 +82,34 @@ IST_ROH = Qt.UserRole + 3
 #: sucht nicht, sondern blättert.
 TREFFER_GRENZE = 500
 
+#: So viele Dateinamen werden im Klartext aufgezählt, der Rest gezählt.
+NAMEN_GRENZE = 10
+
+
+def _gruende_auflisten(gruende: list[tuple[str, str]]) -> str:
+    """Welche Bilder übersprungen wurden und warum.
+
+    **Gleiche Gründe werden einmal genannt.** Der erste Entwurf hängte
+    an jeden Dateinamen den vollen Satz, und bei vier Bildern mit
+    derselben Ursache stand derselbe Dreizeiler viermal untereinander –
+    eine Wand, die niemand liest. Meist ist die Ursache ohnehin dieselbe.
+    """
+    if not gruende:
+        return ""
+    nach_grund: dict[str, list[str]] = {}
+    for name, grund in gruende:
+        nach_grund.setdefault(grund, []).append(name)
+
+    absätze = []
+    for grund, namen in nach_grund.items():
+        gezeigt = ", ".join(namen[:NAMEN_GRENZE])
+        if len(namen) > NAMEN_GRENZE:
+            gezeigt += " " + _("und {zahl} weitere").format(
+                zahl=len(namen) - NAMEN_GRENZE
+            )
+        absätze.append(f"{gezeigt}\n{grund}")
+    return "\n\n".join(absätze)
+
 
 class Hauptfenster(QMainWindow):
     """Das einzige Fenster des Programms."""
@@ -1564,15 +1592,30 @@ class Hauptfenster(QMainWindow):
         if bilanz.gruende:
             # Was übersprungen wurde, wird genannt. Eine stille Auslassung
             # sähe aus wie ein vollständiger Lauf.
-            QMessageBox.information(
-                self,
-                _("Einige Bilder wurden übersprungen"),
-                _("{zahl} Bilder konnten nicht verschlagwortet werden. Sie "
-                  "bleiben offen und kommen beim nächsten Lauf erneut an "
-                  "die Reihe.").format(zahl=bilanz.uebersprungen)
-                + "\n\n"
-                + "\n".join(bilanz.gruende[:10]),
+            #
+            # Die Gründe stehen unter einer Überschrift und nicht
+            # einfach angehängt: Stephans Meldung vom 02.12.2026 war
+            # eine Wand aus »Unterminated string starting at: line 1
+            # column 670 (char 669)«, viermal untereinander. Was der
+            # Anwender wissen muss, steht oben; die Dateinamen
+            # darunter sagen ihm, welche Bilder gemeint sind.
+            liste = _gruende_auflisten(bilanz.gruende)
+            kasten = QMessageBox(self)
+            kasten.setWindowTitle(_("Einige Bilder wurden übersprungen"))
+            kasten.setIcon(QMessageBox.Information)
+            kasten.setText(
+                _("Ein Bild konnte nicht verschlagwortet werden. Es bleibt "
+                  "offen und kommt beim nächsten Lauf erneut an die Reihe – "
+                  "Sie müssen nichts weiter tun.")
+                if bilanz.uebersprungen == 1
+                else _("{zahl} Bilder konnten nicht verschlagwortet werden. "
+                       "Sie bleiben offen und kommen beim nächsten Lauf "
+                       "erneut an die Reihe – Sie müssen nichts weiter "
+                       "tun.").format(zahl=bilanz.uebersprungen)
             )
+            kasten.setInformativeText(liste)
+            kasten.setStandardButtons(QMessageBox.Ok)
+            kasten.exec()
         self._verschlagwortung_melden(bilanz)
 
     def _verschlagwortung_melden(self, bilanz: Verschlagwortungsbilanz) -> None:
@@ -1602,9 +1645,16 @@ class Hauptfenster(QMainWindow):
             )
         if offen:
             text.append(
-                _("{zahl} Bilder sind noch offen.").format(zahl=offen)
+                _("Ein Bild ist noch offen.")
+                if offen == 1
+                else _("{zahl} Bilder sind noch offen.").format(zahl=offen)
             )
-        else:
+        elif not bilanz.uebersprungen:
+            # Nur wenn wirklich nichts mehr aussteht. »Damit ist alles
+            # verschlagwortet« neben einer Meldung über vier
+            # übersprungene Bilder wäre ein Widerspruch im selben
+            # Fenster – aufgefallen beim Nachsehen, wie der Kasten
+            # aussieht.
             text.append(
                 _("Damit ist alles verschlagwortet. Mehr ist nicht zu tun: "
                   "Die Schlagwörter stehen in der Kartei, Suchen und "
