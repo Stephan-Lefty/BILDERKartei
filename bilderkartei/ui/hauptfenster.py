@@ -438,7 +438,12 @@ class Hauptfenster(QMainWindow):
         # Spalte – zwei gleich benannte Listen nebeneinander, von denen
         # die eine alle Begriffe der Kartei zeigt und die andere die
         # dieses einen Bildes. Der Zusatz trennt sie.
-        lage.addWidget(Ueberschrift(_("Schlagwörter dieses Bildes")))
+        #
+        # »Schlagwörter dieses Bildes« stand hier zuerst und war in der
+        # CI bei 9, 12, 16 und 24 pt abgeschnitten – hier nicht, weil
+        # dort andere Schriften installiert sind. Die Spalte ist
+        # schmal; der Zusatz muss kurz sein.
+        lage.addWidget(Ueberschrift(_("Schlagwörter am Bild")))
 
         # Eine Liste statt eines Fließtextes, seit die Schlagwörter
         # bearbeitbar sind: Was man anklicken soll, muss aussehen wie

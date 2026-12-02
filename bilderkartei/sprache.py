@@ -170,7 +170,7 @@ WOERTERBUCH: dict[str, dict[str, str]] = {
         "Ordner anzeigen": "Show folder",
         "Hinzufügen": "Add",
         "Schlagwort …": "Keyword …",
-        "Schlagwörter dieses Bildes": "Keywords of this picture",
+        "Schlagwörter am Bild": "Picture keywords",
         "Schlagwörter entfernen": "Remove keywords",
         "Schlagwort entfernen": "Remove keyword",
         "Nimmt die oben markierten Schlagwörter von diesem Bild weg. Das "

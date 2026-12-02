@@ -45,6 +45,28 @@ GROESSEN = (9, 12, 16, 20, 24)
 #: und ein Punkt Unterschied ist keiner.
 TOLERANZ = 2
 
+#: Wie viel breiter ein Text ausfallen darf als hier gemessen, ohne
+#: dass er abschneidet.
+#:
+#: **Diese Prüfung misst mit den Schriften dieses Rechners, und die CI
+#: hat andere.** Am 02.12.2026 war eine Überschrift hier mit 159
+#: Punkten bequem untergebracht und brauchte in der CI 213 – ein
+#: Drittel mehr, bei 202 verfügbaren. Lokal grün, dort rot, und das
+#: bei einem Text, den ich eine Stunde zuvor selbst eingesetzt hatte.
+#:
+#: Ein Text, der hier gerade so passt, ist deshalb kein Beleg. Was
+#: innerhalb dieser Reserve liegt, wird als **knapp** ausgewiesen: Es
+#: lässt den Lauf nicht scheitern – die Zahl ist geschätzt, und eine
+#: Schätzung darf keine Arbeit blockieren – aber es steht da, bevor
+#: die CI es findet.
+#:
+#: **Nur für Beschriftungen.** Ein Knopf bekommt vom Layout genau die
+#: Breite, die er fordert – wächst die Schrift, wächst er mit, und
+#: »hat 98 Punkte für 98« ist bei ihm kein knapper Fall, sondern das
+#: Sollmaß. Eine Beschriftung in einer Spalte fester Breite hat diese
+#: Hilfe nicht: Dort entscheidet die Spalte, nicht der Text.
+RESERVE = 1.35
+
 
 @dataclass
 class Befund:
@@ -55,12 +77,20 @@ class Befund:
     hat: int
     braucht: int
 
+    @property
+    def nur_knapp(self) -> bool:
+        """Passt hier, würde aber mit breiteren Schriften abschneiden."""
+        return self.hat + TOLERANZ >= self.braucht
+
     def __str__(self) -> str:
-        knapp = self.text if len(self.text) <= 45 else self.text[:42] + "…"
-        return (
-            f"  {self.fenster} @ {self.groesse}pt · {self.bauteil}: "
-            f"»{knapp}« hat {self.hat} Punkte, braucht {self.braucht}"
+        kurz = self.text if len(self.text) <= 45 else self.text[:42] + "…"
+        wie = (
+            f"hat {self.hat} Punkte, braucht {self.braucht}"
+            if not self.nur_knapp
+            else f"hat {self.hat} Punkte für {self.braucht} – "
+                 f"zu wenig Reserve für breitere Schriften"
         )
+        return f"  {self.fenster} @ {self.groesse}pt · {self.bauteil}: »{kurz}« {wie}"
 
 
 def _bauplaene(kartei_datei: Path):
@@ -180,7 +210,7 @@ def _bauteil_pruefen(bauteil: QWidget, name: str, groesse: int) -> Befund | None
                 )
         else:
             braucht = metrik.horizontalAdvance(bauteil.text())
-            if bauteil.width() + TOLERANZ < braucht:
+            if bauteil.width() + TOLERANZ < braucht * RESERVE:
                 return Befund(
                     name, groesse, "Beschriftung", bauteil.text(),
                     bauteil.width(), braucht,
@@ -259,12 +289,15 @@ def main() -> int:
     from bilderkartei import sprache
 
     vorher = sprache.aktuelle()
-    befunde, ausgelassen = [], 0
+    befunde: list[str] = []
+    knappe: list[str] = []
+    ausgelassen = 0
     try:
         for kuerzel in sprache.SPRACHEN:
             sprache.setzen(kuerzel)
             teil, uebergangen = lauf()
-            befunde += [f"[{kuerzel}] {b}" for b in teil]
+            for b in teil:
+                (knappe if b.nur_knapp else befunde).append(f"[{kuerzel}] {b}")
             ausgelassen += uebergangen
     finally:
         sprache.setzen(vorher)
@@ -281,6 +314,17 @@ def main() -> int:
             print(befund)
     else:
         print("Nichts abgeschnitten.")
+
+    if knappe:
+        # Kein Grund zu scheitern: Diese Texte passen. Sie passen nur
+        # ohne Reserve, und die Schriften der CI sind breiter als die
+        # hier. Wer eine Beschriftung ändert, soll es hier sehen.
+        print(
+            f"\nDazu {len(knappe)} ohne Reserve "
+            f"(passt hier, gefährdet bei breiteren Schriften):\n"
+        )
+        for befund in knappe:
+            print(befund)
 
     print(
         f"\nAusgelassen: {ausgelassen} Bauteile (versteckt oder ohne zugeteilte "
