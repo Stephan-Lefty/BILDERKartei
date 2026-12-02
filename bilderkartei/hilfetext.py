@@ -51,12 +51,17 @@ ABSCHNITTE: dict[str, list[tuple[str, list[str]]]] = {
         (
             "Welche Schlagwörter kosten nichts?",
             [
-                "<b>Monat, Jahr, Kamera und farbig/schwarzweiß</b> entstehen "
-                "beim Einlesen – ohne Anfrage und ohne Geld. Monat und Jahr "
-                "stehen in der Datei, die Kamera auch; ob ein Bild farbig "
-                "ist, wird gemessen.",
+                "<b>Monat, Jahr und Kamera</b> entstehen beim Aufnehmen des "
+                "Ordners – ohne Anfrage und ohne Geld, denn sie stehen in "
+                "der Datei.",
                 "Deshalb können Sie sofort nach dem Einlesen nach Jahr oder "
                 "Kamera suchen, lange bevor irgendetwas bezahlt wurde.",
+                "<b>farbig</b> und <b>schwarzweiß</b> kosten ebenfalls "
+                "nichts, kommen aber später: Dafür muss das Bild geöffnet "
+                "und seine Farbigkeit gemessen werden, und das geschieht "
+                "erst, wenn es zum Verschlagworten vorbereitet wird. Beim "
+                "Aufnehmen würde es jeden Ordner um ein Vielfaches "
+                "verlangsamen – gerade bei Rohdateien.",
                 "Alles Weitere – was auf dem Bild zu sehen ist – muss eine "
                 "Bilderkennung beurteilen, und das kostet.",
             ],
@@ -183,12 +188,16 @@ ABSCHNITTE: dict[str, list[tuple[str, list[str]]]] = {
         (
             "Which keywords are free?",
             [
-                "<b>Month, year, camera and colour/black and white</b> are "
-                "created while reading the files – no request, no money. "
-                "Month and year are in the file, so is the camera; whether a "
-                "picture is in colour is measured.",
+                "<b>Month, year and camera</b> are created while adding the "
+                "folder – no request, no money, because they are in the "
+                "file.",
                 "So you can search by year or camera right after reading the "
                 "files in, long before anything has been paid for.",
+                "<b>colour</b> and <b>black and white</b> are free too, but "
+                "they come later: the picture has to be opened and its "
+                "colourfulness measured, and that happens only when it is "
+                "prepared for keywording. Doing it while adding would slow "
+                "every folder down many times over – raw files above all.",
                 "Everything else – what can be seen in the picture – has to "
                 "be judged by image recognition, and that costs money.",
             ],
